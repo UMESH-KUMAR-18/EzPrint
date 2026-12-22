@@ -7,7 +7,7 @@ import '@/global.css';
 
 import { Platform } from 'react-native';
 
-import { Layout, Palette } from '@/constants/designTokens';
+import { Fonts as BrandFonts, Layout, Palette } from '@/constants/designTokens';
 
 export const Colors = {
   light: {
@@ -28,26 +28,13 @@ export const Colors = {
 
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 
-export const Fonts = Platform.select({
-  ios: {
-    sans: 'system-ui',
-    serif: 'ui-serif',
-    rounded: 'ui-rounded',
-    mono: 'ui-monospace',
-  },
-  default: {
-    sans: 'normal',
-    serif: 'serif',
-    rounded: 'normal',
-    mono: 'monospace',
-  },
-  web: {
-    sans: 'var(--font-display)',
-    serif: 'var(--font-serif)',
-    rounded: 'var(--font-rounded)',
-    mono: 'var(--font-mono)',
-  },
-});
+/** Brand typeface (Plus Jakarta Sans) — see `Fonts` in designTokens.ts. */
+export const Fonts = {
+  sans: BrandFonts.regular,
+  sansMedium: BrandFonts.medium,
+  sansBold: BrandFonts.bold,
+  mono: Platform.select({ ios: 'ui-monospace', default: 'monospace' }),
+} as const;
 
 export const Spacing = {
   half: 2,

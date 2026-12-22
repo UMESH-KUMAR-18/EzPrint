@@ -1,0 +1,171 @@
+"""Schemas for the storefront: services, banners, uploads, addresses, quotes and orders."""
+
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+PIN_PATTERN = r"^[1-9][0-9]{5}$"
+PHONE_PATTERN = r"^\+?[0-9]{10,13}$"
+
+
+# ----------------------------------------------------------------------------- services
+class ServiceOut(BaseModel):
+    slug: str
+    name: str
+    tagline: str
+    upload_kind: Literal["pdf", "image", "any", "none"]
+    badge: str | None
+    max_files: int
+    options: list[dict[str, Any]]
+    pricing: dict[str, float]
+    rate_card: list[dict[str, str]] = Field(default_factory=list)
+    is_active: bool
+
+
+class AppConfigOut(BaseModel):
+    brand_name: str
+    support_email: str | None = None
+    support_phone: str | None = None
+    support_hours: str | None = None
+    max_upload_mb: int
+
+
+class BannerOut(BaseModel):
+    id: int
+    title: str | None
+    subtitle: str | None
+    image_url: str
+    cta_label: str | None
+    action_type: str
+    action_value: str | None
+
+
+# ----------------------------------------------------------------------------- uploads
+class PresignRequest(BaseModel):
+    filename: str = Field(min_length=1, max_length=255)
+    content_type: str = Field(min_length=3, max_length=100)
+    size_bytes: int = Field(gt=0)
+    kind: Literal["document", "image"]
+
+
+class UploadOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    kind: str
+    filename: str
+    content_type: str
+    size_bytes: int | None
+    page_count: int | None
+    status: str
+
+
+class PresignResponse(BaseModel):
+    upload: UploadOut
+    upload_url: str
+    method: str
+    headers: dict[str, str]
+
+
+# ----------------------------------------------------------------------------- addresses
+class AddressIn(BaseModel):
+    label: str = Field(default="Home", min_length=1, max_length=20)
+    full_name: str = Field(min_length=2, max_length=120)
+    phone: str = Field(pattern=PHONE_PATTERN)
+    line1: str = Field(min_length=3, max_length=200)
+    line2: str | None = Field(default=None, max_length=200)
+    landmark: str | None = Field(default=None, max_length=120)
+    city: str = Field(min_length=2, max_length=100)
+    state: str = Field(min_length=2, max_length=100)
+    pin_code: str = Field(pattern=PIN_PATTERN)
+    is_default: bool = False
+
+    @field_validator("label", "full_name", "line1", "city", "state", "line2", "landmark")
+    @classmethod
+    def _strip(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+
+class AddressOut(AddressIn):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    serviceable: bool = False
+
+
+# ----------------------------------------------------------------------------- quotes
+class QuoteFileIn(BaseModel):
+    upload_id: str | None = None
+    page_count: int | None = Field(default=None, ge=1, le=2000)
+
+
+class QuoteRequest(BaseModel):
+    service_slug: str
+    preferences: dict[str, Any] = Field(default_factory=dict)
+    files: list[QuoteFileIn] = Field(default_factory=list)
+
+
+class QuoteLine(BaseModel):
+    label: str
+    amount: int
+
+
+class QuoteOut(BaseModel):
+    lines: list[QuoteLine]
+    subtotal: int
+    delivery_fee: int
+    delivery_label: str
+    free_delivery_above: int | None
+    total: int
+    summary: str
+    currency: str = "INR"
+    preferences: dict[str, Any] = Field(default_factory=dict)
+
+
+# ----------------------------------------------------------------------------- orders
+class OrderCreate(BaseModel):
+    service_slug: str
+    preferences: dict[str, Any] = Field(default_factory=dict)
+    upload_ids: list[str] = Field(default_factory=list, max_length=30)
+    address_id: int
+    notes: str | None = Field(default=None, max_length=500)
+
+
+class PaymentConfirmRequest(BaseModel):
+    reference: str | None = Field(default=None, max_length=64)
+
+
+class PaymentInfo(BaseModel):
+    upi_url: str | None
+    payee_vpa: str | None
+    payee_name: str
+    amount: int
+    configured: bool
+    dev_simulation: bool
+
+
+class OrderOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    code: str
+    service_slug: str
+    service_name: str
+    preferences: dict[str, Any]
+    files: list[dict[str, Any]]
+    address: dict[str, Any]
+    pin_code: str
+    quote: dict[str, Any]
+    total_paise: int
+    status: str
+    payment_status: str
+    payment_ref: str | None
+    status_history: list[dict[str, Any]]
+    notes: str | None
+    sla_deadline: datetime | None
+    created_at: datetime
+    payment: PaymentInfo | None = None

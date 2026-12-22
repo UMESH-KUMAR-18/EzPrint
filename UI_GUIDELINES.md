@@ -1,0 +1,207 @@
+# EzPrint — UI Design Prompt & Guidelines
+
+> **For any AI or developer building EzPrint screens.** Read this file before you write or change UI.
+> It turns "make it look premium and trustworthy" into concrete, checkable rules. Values come from
+> `frontend/src/constants/designTokens.ts`, the single source of truth. Never hardcode them.
+
+---
+
+## 0. The prompt (keep this in mind on every screen)
+
+```text
+You are designing EzPrint, an Indian on-demand printing app (24-hour doorstep delivery) for students
+and young professionals. The UI must feel as fast and effortless as Swiggy, Blinkit and Zepto, and as
+trustworthy as a payments app. People hand us their documents and pay us money: every screen must
+look calm, precise and honest, never loud, cluttered or "template-y".
+
+- One job per screen and one primary action, placed in the thumb zone (bottom third).
+- Neutral surfaces (white cards on a cool off-white canvas); colour is reserved for meaning and action.
+- Plus Jakarta Sans only, via `Typography.*` / `Fonts.*` tokens. Clear hierarchy, sentence case.
+- Auth and short forms fit one screen without scrolling. Split long forms into steps.
+- Show exactly what things cost, what happens next and how long it takes. Never fake trust signals.
+- Every tap gets feedback: press-scale, haptic, then a loading, success or error state.
+- Use shimmer skeletons for loading, friendly empty states, and errors that say how to fix them.
+```
+
+---
+
+## 1. What we learned from market leaders
+
+| | Verified (official source) | Observed patterns (not an official spec) |
+|---|---|---|
+| **Swiggy** | Typeface **Gilroy** (10 weights, Thin → Heavy). Palette: **Swiggy Orange `#FF5200`** leads, supported by **Salt `#FFEDE3`** and **White**, "maximum orange followed by Salt & White". Headline leading = size × **1.1**, body leading = size × **1.4**. Headline ExtraBold, subhead Medium, body Light/Regular, **sentence case**, left-aligned copy. "Maintain contrast while using colours for buttons and CTAs." | Sticky cart bar, bottom-sheet flows, bold section headers, generous food imagery on neutral cards. |
+| **Blinkit** | No public typography or colour spec. | Single-field "Log in or sign up" screen, then OTP: no separate sign-up form. Neutral white product cards where the imagery supplies the colour. A single high-contrast "Add" action. Squircle (continuous) corners. |
+| **Zepto** | No public typeface or hex values published. | Purple brand ground with a high-energy accent, a dense but tidy grid, a strong delivery-time promise at the top. |
+
+**What we adopt:** one dominant brand colour plus neutrals; colour only for actions and status; heavy
+weights for headlines and regular weights for body; tight headline leading; sentence case;
+identifier-first login; neutral cards; sticky bottom actions; the delivery promise always visible.
+
+**What we never copy:** their fonts (Gilroy is commercial), logos, brand colours, illustrations or
+screens. EzPrint has its own identity: the **"Swiggy Cobalt"** palette and Plus Jakarta Sans.
+
+Sources: Swiggy brand book (swiggy.com/corporate, 2026); Blinkit engineering blog (squircle corners).
+
+---
+
+## 2. Typography
+
+- **Font:** Plus Jakarta Sans (`@expo-google-fonts/plus-jakarta-sans`), loaded in `app/_layout.tsx`.
+  It's a free geometric grotesque in the spirit of Gilroy, with a large x-height that stays legible at 12px.
+- **Weights:** use `Fonts.regular | medium | semibold | bold | extrabold`.
+  **Never set `fontWeight`** on text that uses these families: Android renders a smeared fake bold.
+- **Scale** (`Typography.*`, 8pt rhythm):
+
+| Token | Size / line | Weight | Use |
+|---|---|---|---|
+| `display` | 28 / 33 | ExtraBold, −0.8 | Hero headline (auth, splash) |
+| `heroTitle` | 24 / 29 | ExtraBold | Screen title, greeting |
+| `title` | 20 / 25 | ExtraBold | Featured card title, sheet title |
+| `price` | 20 / 24 | ExtraBold, tabular | Totals in sticky bars |
+| `sectionTitle` | 17 / 22 | Bold | Section headers |
+| `cardTitle` | 15 / 20 | Bold | Card and list-row titles |
+| `button` | 15 / 20 | Bold | All button labels |
+| `body` / `bodyStrong` | 14 / 20 | Medium / SemiBold | Paragraphs, values |
+| `label` | 13 / 18 | SemiBold | Field labels, inline errors |
+| `caption` | 12 / 16 | SemiBold | Metadata, helper text |
+| `micro` | 11 / 14 | Bold, +0.6, CAPS | Status badges and eyebrow labels only |
+
+- **Minimum size is 11px.** Nothing smaller, ever.
+- At most **2 weights and 2 sizes per component.** Hierarchy comes from size and weight, not colour.
+- **Sentence case** for titles, buttons and field labels ("Email address", not "EMAIL ADDRESS").
+  CAPS are allowed only in `micro` badges.
+- **Numbers:** prices (₹), page counts, copies, OTP digits and countdowns use `Typography.tabularNums`.
+- Headlines use tight leading (≈1.15×) and negative tracking; body text uses ≈1.4×. Don't override line heights.
+
+---
+
+## 3. Colour: the "Swiggy Cobalt" rules
+
+Proportions: **~70% neutral** (canvas `#F4F6FB` + white surfaces), **~20% ink** (indigo text),
+**≤10% accent**. If a screen looks colourful, it's wrong.
+
+| Colour | Token | The only places it may appear |
+|---|---|---|
+| Electric Indigo | `primary` / `primaryBright` | Brand hero, active tab, selected state, links, focus ring, non-commerce primary buttons (auth "Continue") |
+| Indigo tint | `primarySoft` | Selected pills, icon chips, the featured card, trust strip |
+| Warm Coral | `cta` | **Conversion CTAs only:** Upload PDF, Checkout, Place order, Pay via UPI. One per screen. |
+| Emerald | `slaSuccess` | **Only** "24-hr SLA active", verified pin code, delivered or completed |
+| Amber | `printingAmber` | In-progress or printing badges |
+| Red | `error` | Errors, destructive actions, unsupported pin code |
+| Ink | `textPrimary` / `textSecondary` / `textMuted` | All text. Muted text must still read clearly on white. |
+
+- Service tiles are **white cards**. A service's accent colour appears only on its small icon chip.
+  Never use full-bleed rainbow tiles.
+- No gradients except the brand hero (`primary → primaryDeep`) and banner image shades.
+- Translucent overlays on indigo use `onBrandGlass` / `onBrandBorder`. Never write a raw `rgba()` in components.
+
+---
+
+## 4. Layout, spacing & shape
+
+- **8pt grid** (`Space.*`). Screen padding `Layout.screenPadding` (16). Gaps between cards: 12. Between sections: 20–24.
+- **Corners:** cards `Radii.lg` (18), buttons and inputs `Radii.md` (14), sheets `Radii.sheet` (26), pills `Radii.pill`.
+  Use one radius family per screen.
+- **Height:** buttons and inputs share `Layout.buttonHeight` (52), so stacked forms line up. Touch targets are ≥ 44×44.
+- **Depth:** a 1px `border` is preferred over shadows. Use `Elevation.card` for cards and `Elevation.floating`
+  only for things that float (tab bar, sheets, hero art). Never stack heavy shadows.
+- **Thumb zone:** the primary action sits at the bottom (sticky bar or the end of the form). Back and close go top-left.
+- **Width:** cap content at ~520px (forms) or `Layout.maxContentWidth` so tablets and web don't stretch.
+
+---
+
+## 5. Screens must fit (scroll is a safety net, not a layout)
+
+| Screen type | Rule |
+|---|---|
+| **Login / sign-up / OTP** | **No scrolling** on phones ≥ 640dp tall with the keyboard closed. The brand hero is flexible (`flex: 1`) and steps down (full → headline → logo → hidden) as space shrinks, for example when the keyboard opens. A scroll fallback turns on only if the form itself can't fit. |
+| **Sign-up** | Never one long form. **Identifier-first:** email → (existing) password, or (new) password + confirm → 6-digit OTP. Show "Step x of y". **Max 3 inputs per step.** |
+| **Bottom sheets** | Size to content, max 90% of the screen height. If a sheet needs more than ~4 fields, it should be a screen. |
+| **Configure / checkout** | Content may scroll, but the price and primary action live in the sticky bottom bar (`Layout.stickyCheckoutBarHeight`), always visible. |
+| **Feeds (home, history)** | Natural scrolling is fine. Put the most important thing (active order, delivery promise) above the fold. |
+
+Keyboard: use a `KeyboardAvoidingView` and keep the focused field and the primary button visible.
+`returnKeyType` moves to the next field or submits. Use `autoComplete` / `textContentType` so password managers and OTP autofill work.
+
+---
+
+## 6. Components (use these; don't reinvent them)
+
+- **Button** (`components/ui/Button`): `cta` (coral, conversion only), `brand` (indigo), `secondary` (white + border),
+  `ghost` (indigo tint), `danger`. Labels are verbs in sentence case ("Send verification code", "Pay ₹93 via UPI").
+  Loading = an inline spinner plus a disabled state. Never block the whole screen.
+- **TextField:** label above in sentence case, 52px field, helper or error below. Errors say how to fix the problem
+  ("Use at least 8 characters."). Password fields have an eye toggle.
+- **Cards:** white, 1px border, 16px padding, 18px radius. Tappable cards scale on press (`Motion.pressScale`).
+- **Pills and steppers** for options. No dropdowns for choices with 2–5 values.
+- **Bottom sheets** for pin code, address, payment confirmation and edit forms.
+- **Loading:** shimmer `Skeleton`s matching the final layout. No full-screen spinners.
+- **Empty states:** icon + one-line title + one helpful sentence + one action.
+- **Toasts** for background confirmations ("Address saved"). Use an inline `ErrorNote` for errors the user must act on.
+
+---
+
+## 7. Motion & haptics
+
+- All interactive motion runs on the UI thread (Reanimated), using `Motion.snappySpring` / `sheetSpring` / `gentleSpring`.
+- Entrances: short fade or slide (≤ 260ms) with a small stagger (`Motion.staggerMs`). Steps slide in the direction of travel.
+- Ambient motion (hero float, SLA pulse) is slow and subtle. Never bounce text or animate prices except via `AnimatedPrice`.
+- Haptics follow `HapticsPolicy`: light on pills, selection on steppers, medium on CTAs, success on payment or account created,
+  error on validation failure.
+
+---
+
+## 8. Copy & trust (this is what makes it not look cheap)
+
+- **Every claim must be literally true.** Never invent ratings, review counts, user numbers, "trusted by" logos,
+  certifications, or discounts that don't exist. Trust copy must describe real product behaviour (for example,
+  "Pay in your own UPI app", "Full bill before you pay").
+- Show the **full price breakdown** before payment, with delivery fee and free-delivery threshold. No surprise charges.
+- Always say what happens next and when ("Delivered by 6:30 PM tomorrow", "Code expires in 10 minutes").
+- Tone: friendly, short, confident; Gen-Z-aware but not slangy. Use "you" and "we".
+- **No emoji in UI chrome** (they render differently on every Android phone). Use lucide icons instead.
+- Errors: what happened + how to fix it, never a raw server message or "Error 500".
+
+---
+
+## 9. Icons & imagery
+
+- **lucide-react-native only**, stroke 2–2.6, sizes 16 / 20 / 24 (`Layout.iconSize` = 22 in tab bars).
+- Icons sit in soft tinted squircle chips (`primarySoft` or the service tint) when they label a card.
+- Illustrations are built from tokens (paper and document shapes, chips) or come from admin-managed banners. No clip-art or stock photos with watermarks.
+- Banners: 2:1 aspect ratio, a text-safe shade at the bottom, one short headline (≤ 6 words) plus an optional CTA.
+
+---
+
+## 10. Accessibility
+
+- Contrast: body text ≥ 4.5:1, large text ≥ 3:1. Never place `textMuted` on tinted backgrounds for important info.
+- Every icon-only control needs an `accessibilityLabel`. Steppers use `accessibilityRole="adjustable"`.
+- Don't rely on colour alone. Pair status colours with a label or icon.
+- Respect font scaling: avoid fixed heights on text containers, and let rows grow.
+
+---
+
+## 11. "Looks cheap" anti-patterns (reject in review)
+
+- Rainbow cards, many accent colours on one screen, or coral used for non-commerce buttons.
+- ALL-CAPS labels on inputs, text under 11px, more than 2 weights in one card.
+- Raw hex or `rgba()` in components, system font fallbacks (a missing `fontFamily`), `fontWeight` on brand fonts.
+- Long scrolling auth forms, a separate login vs sign-up tab, more than 3 inputs in one step.
+- Full-screen spinners, blank screens while loading, dead-end error states.
+- Emoji as icons, mismatched icon sets, stretched or low-resolution images.
+- Fake social proof, vague prices, hidden fees, buttons labelled "Submit" or "OK".
+- Heavy drop shadows everywhere, mixed corner radii, content touching screen edges.
+
+---
+
+## 12. Pre-ship checklist (run for every new or changed screen)
+
+1. All colours, spacing, radii, fonts and springs come from `designTokens.ts`.
+2. One primary action, in the thumb zone. Coral only if it converts.
+3. It fits on a 360×640 phone without unintended scrolling, and the keyboard never hides the active field or the CTA.
+4. Loading = skeleton. Empty = a friendly state with an action. Error = a message with a fix.
+5. Press feedback + haptic on every tappable element. Touch targets ≥ 44.
+6. Prices and counts use tabular numbers. Text ≥ 11px. Sentence case.
+7. Every trust or marketing claim is true today.
+8. `npx tsc --noEmit` and `npx expo lint` pass.

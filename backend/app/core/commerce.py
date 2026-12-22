@@ -1,0 +1,274 @@
+"""Shared storefront logic used by customer and admin endpoints."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+import logging
+import secrets
+from typing import Any
+from urllib.parse import quote, urlencode
+
+from fastapi import HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.catalog import (
+    DEFINITIONS_BY_SLUG,
+    SERVICE_DEFINITIONS,
+    QuoteError,
+    QuoteFile,
+    compute_quote,
+    merged_rates,
+    normalize_preferences,
+    rate_card,
+    upload_kinds_for,
+)
+from app.core.config import settings
+from app.core.storage import MEDIA_DIR
+from app.models.catalog import Banner, Service
+from app.models.order import Order, Upload
+from app.models.pincode import ServiceablePinCode
+from app.models.user import User
+from app.schemas.commerce import OrderOut, PaymentInfo, QuoteFileIn, QuoteOut, ServiceOut
+
+logger = logging.getLogger(__name__)
+
+ORDER_STATUSES = (
+    "awaiting_payment",
+    "confirmed",
+    "printing",
+    "out_for_delivery",
+    "delivered",
+    "cancelled",
+)
+PAYMENT_STATUSES = ("pending", "verifying", "paid", "failed", "refunded")
+_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+
+def utc_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+# ----------------------------------------------------------------------------- services
+def service_out(row: Service) -> ServiceOut:
+    definition = DEFINITIONS_BY_SLUG[row.slug]
+    return ServiceOut(
+        slug=row.slug,
+        name=row.name,
+        tagline=row.tagline,
+        upload_kind=definition["upload_kind"],
+        badge=row.badge,
+        max_files=definition["max_files"],
+        options=definition["options"],
+        pricing=merged_rates(row.slug, row.pricing),
+        rate_card=rate_card(row.slug, row.pricing),
+        is_active=row.is_active,
+    )
+
+
+def get_active_service(db: Session, slug: str) -> Service:
+    row = db.get(Service, slug)
+    if not row or slug not in DEFINITIONS_BY_SLUG:
+        raise HTTPException(status_code=404, detail="That service doesn't exist.")
+    if not row.is_active:
+        raise HTTPException(status_code=409, detail=f"{row.name} is paused right now.")
+    return row
+
+
+def is_pin_serviceable(db: Session, pin_code: str) -> ServiceablePinCode | None:
+    record = db.scalar(
+        select(ServiceablePinCode).where(ServiceablePinCode.pin_code == pin_code.strip())
+    )
+    return record if record and record.is_active else None
+
+
+# ----------------------------------------------------------------------------- quotes
+def resolve_upload(db: Session, upload_id: str, user: User | None, kinds: set[str]) -> Upload:
+    upload = db.get(Upload, upload_id)
+    if not upload or upload.kind not in kinds:
+        raise HTTPException(status_code=422, detail="One of your files couldn't be found.")
+    if upload.user_id is not None and (user is None or upload.user_id != user.id):
+        raise HTTPException(status_code=403, detail="One of your files belongs to another account.")
+    if upload.status != "uploaded":
+        raise HTTPException(status_code=422, detail=f"{upload.filename} hasn't finished uploading.")
+    return upload
+
+
+def build_quote(
+    db: Session,
+    service: Service,
+    preferences: dict[str, Any],
+    files: list[QuoteFileIn],
+    user: User | None,
+) -> QuoteOut:
+    definition = DEFINITIONS_BY_SLUG[service.slug]
+    kinds = upload_kinds_for(definition)
+    quote_files: list[QuoteFile] = []
+    for item in files:
+        pages = item.page_count or 1
+        if item.upload_id:
+            upload = resolve_upload(db, item.upload_id, user, kinds)
+            # Server-side page count always wins over a client-supplied number.
+            pages = upload.page_count or pages
+        quote_files.append(QuoteFile(page_count=pages))
+    try:
+        clean = normalize_preferences(service.slug, preferences)
+        result = compute_quote(service.slug, service.pricing, clean, quote_files)
+    except QuoteError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return QuoteOut(**result, preferences=clean)
+
+
+# ----------------------------------------------------------------------------- orders
+def new_order_code(db: Session) -> str:
+    for _ in range(10):
+        code = "EZ" + "".join(secrets.choice(_CODE_ALPHABET) for _ in range(6))
+        if not db.scalar(select(Order.id).where(Order.code == code)):
+            return code
+    raise HTTPException(status_code=500, detail="Could not allocate an order number. Try again.")
+
+
+def push_status(order: Order, new_status: str, note: str | None = None) -> None:
+    history = list(order.status_history or [])
+    history.append({"status": new_status, "at": utc_iso(), "note": note})
+    order.status_history = history
+    order.status = new_status
+
+
+def mark_paid(order: Order, reference: str | None, note: str) -> None:
+    order.payment_status = "paid"
+    if reference:
+        order.payment_ref = reference
+    if order.status == "awaiting_payment":
+        push_status(order, "confirmed", note)
+        order.sla_deadline = datetime.now(timezone.utc) + timedelta(hours=24)
+
+
+def upi_url(order: Order) -> str | None:
+    if not settings.MERCHANT_UPI_ID:
+        return None
+    params = {
+        "pa": settings.MERCHANT_UPI_ID,
+        "pn": settings.MERCHANT_NAME,
+        "am": f"{order.total_paise / 100:.2f}",
+        "cu": "INR",
+        "tn": f"EzPrint order {order.code}",
+        "tr": order.code,
+    }
+    return "upi://pay?" + urlencode(params, quote_via=quote)
+
+
+def payment_info(order: Order) -> PaymentInfo:
+    return PaymentInfo(
+        upi_url=upi_url(order),
+        payee_vpa=settings.MERCHANT_UPI_ID or None,
+        payee_name=settings.MERCHANT_NAME,
+        amount=order.total_paise,
+        configured=bool(settings.MERCHANT_UPI_ID),
+        dev_simulation=settings.is_development,
+    )
+
+
+def order_out(order: Order) -> OrderOut:
+    out = OrderOut.model_validate(order)
+    if order.payment_status in {"pending", "failed"} and order.status == "awaiting_payment":
+        out.payment = payment_info(order)
+    return out
+
+
+# ----------------------------------------------------------------------------- seeding
+_SEED_BANNERS = [
+    {
+        "file": "seed-24hr.svg",
+        "title": "Printed tonight. At your door tomorrow.",
+        "subtitle": "Guaranteed 24-hour delivery in live areas",
+        "cta_label": "Print a PDF",
+        "action_type": "service",
+        "action_value": "document-printing",
+        "colors": ("#3730A3", "#4F46E5", "#818CF8"),
+    },
+    {
+        "file": "seed-polaroids.svg",
+        "title": "Polaroids are back.",
+        "subtitle": "Retro prints for your hostel wall from ₹15",
+        "cta_label": "Make polaroids",
+        "action_type": "service",
+        "action_value": "polaroids",
+        "colors": ("#C2410C", "#EA580C", "#FDBA74"),
+    },
+    {
+        "file": "seed-passport.svg",
+        "title": "Passport photos without the studio.",
+        "subtitle": "Upload a selfie, get 8 compliant prints",
+        "cta_label": "Get ID photos",
+        "action_type": "service",
+        "action_value": "id-photos",
+        "colors": ("#1E1B4B", "#3730A3", "#6366F1"),
+    },
+]
+
+
+def _banner_svg(colors: tuple[str, str, str]) -> str:
+    a, b, c = colors
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600" viewBox="0 0 1200 600">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="{a}"/><stop offset="1" stop-color="{b}"/></linearGradient></defs>
+<rect width="1200" height="600" fill="url(#g)"/>
+<circle cx="1050" cy="80" r="260" fill="{c}" opacity="0.25"/>
+<circle cx="1120" cy="520" r="180" fill="#FFFFFF" opacity="0.08"/>
+<g transform="translate(820 150) rotate(8)" opacity="0.95">
+<rect width="230" height="300" rx="18" fill="#FFFFFF"/>
+<rect x="28" y="36" width="140" height="16" rx="8" fill="{b}"/>
+<rect x="28" y="76" width="174" height="10" rx="5" fill="#C7D2FE"/>
+<rect x="28" y="100" width="150" height="10" rx="5" fill="#C7D2FE"/>
+<rect x="28" y="124" width="174" height="10" rx="5" fill="#C7D2FE"/>
+<rect x="28" y="170" width="174" height="96" rx="12" fill="{c}" opacity="0.45"/>
+</g>
+<g transform="translate(760 330) rotate(-10)" opacity="0.9">
+<rect width="150" height="180" rx="10" fill="#FFFFFF"/>
+<rect x="14" y="14" width="122" height="122" rx="6" fill="{a}" opacity="0.7"/>
+</g>
+</svg>"""
+
+
+def seed_defaults(db: Session) -> None:
+    """Insert default services and starter banners the first time the database is used."""
+    existing = set(db.scalars(select(Service.slug)))
+    # Services the shop no longer offers (e.g. scanning) stay in the DB for old orders but are hidden.
+    for row in db.scalars(select(Service).where(Service.slug.not_in(list(DEFINITIONS_BY_SLUG)))):
+        row.is_active = False
+    for definition in SERVICE_DEFINITIONS:
+        if definition["slug"] in existing:
+            continue
+        db.add(
+            Service(
+                slug=definition["slug"],
+                name=definition["name"],
+                tagline=definition["tagline"],
+                upload_kind=definition["upload_kind"],
+                badge=definition["badge"],
+                pricing=dict(definition["pricing"]),
+                sort_order=definition["sort_order"],
+                is_active=True,
+            )
+        )
+
+    if db.scalar(select(Banner.id).limit(1)) is None:
+        banner_dir = MEDIA_DIR / "public" / "banners"
+        banner_dir.mkdir(parents=True, exist_ok=True)
+        for index, seed in enumerate(_SEED_BANNERS):
+            (banner_dir / seed["file"]).write_text(_banner_svg(seed["colors"]), encoding="utf-8")
+            db.add(
+                Banner(
+                    title=seed["title"],
+                    subtitle=seed["subtitle"],
+                    image_url=f"/media/banners/{seed['file']}",
+                    cta_label=seed["cta_label"],
+                    action_type=seed["action_type"],
+                    action_value=seed["action_value"],
+                    pin_codes=[],
+                    sort_order=index,
+                    is_active=True,
+                )
+            )
+    db.commit()

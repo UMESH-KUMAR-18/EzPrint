@@ -58,11 +58,44 @@ class Settings(BaseSettings):
     RESEND_API_KEY: str = ""
     EMAIL_FROM: str = "EzPrint <onboarding@resend.dev>"
 
+    # Admin panel: emails listed here are granted admin rights when they sign in.
+    ADMIN_EMAILS: str = ""
+
     # Async Queue / Third-Party Placeholders
     REDIS_URL: str = "redis://localhost:6379/0"
     FIREBASE_PROJECT_ID: str = ""
+
+    # Object storage (S3-compatible: AWS S3, Cloudflare R2, DigitalOcean Spaces).
+    # When CLOUD_STORAGE_BUCKET is empty, a development-only local disk store is used.
     CLOUD_STORAGE_BUCKET: str = ""
+    CLOUD_STORAGE_ENDPOINT: str = ""
+    CLOUD_STORAGE_REGION: str = "auto"
+    CLOUD_STORAGE_ACCESS_KEY: str = ""
+    CLOUD_STORAGE_SECRET_KEY: str = ""
+    CLOUD_STORAGE_PUBLIC_URL: str = ""
+    MAX_UPLOAD_MB: int = Field(default=50, ge=1)
+
+    # UPI payments
+    MERCHANT_UPI_ID: str = ""
+    MERCHANT_NAME: str = "EzPrint"
+
+    # Customer support contacts shown on the app's Help screen (hidden when empty).
+    SUPPORT_EMAIL: str = ""
+    SUPPORT_PHONE: str = ""  # digits with country code, e.g. 919876543210 (used for call + WhatsApp)
+    SUPPORT_HOURS: str = ""  # free text, e.g. "9 AM – 9 PM, all days"
     UPI_WEBHOOK_SECRET: str = ""
+
+    @property
+    def admin_emails(self) -> set[str]:
+        return {e.strip().lower() for e in self.ADMIN_EMAILS.split(",") if e.strip()}
+
+    @property
+    def is_development(self) -> bool:
+        return self.APP_ENV.lower() in {"development", "dev", "local", "test"}
+
+    @property
+    def uses_cloud_storage(self) -> bool:
+        return bool(self.CLOUD_STORAGE_BUCKET.strip())
 
     @property
     def cors_origins_list(self) -> List[str]:

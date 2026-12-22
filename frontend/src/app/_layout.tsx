@@ -1,21 +1,78 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import {
+  PlusJakartaSans_400Regular,
+  PlusJakartaSans_500Medium,
+  PlusJakartaSans_600SemiBold,
+  PlusJakartaSans_700Bold,
+  PlusJakartaSans_800ExtraBold,
+  useFonts,
+} from '@expo-google-fonts/plus-jakarta-sans';
+import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { StyleSheet } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
+import { Fonts, Palette } from '@/constants/designTokens';
+import { AuthProvider } from '@/context/AuthContext';
+import { LocationProvider } from '@/context/LocationContext';
+import { OrderDraftProvider } from '@/context/OrderDraftContext';
+import { ToastProvider } from '@/context/ToastContext';
 
-SplashScreen.preventAutoHideAsync();
+void SplashScreen.preventAutoHideAsync().catch(() => undefined);
+
+/** Keys must match `Fonts` in designTokens.ts. */
+const FontAssets = {
+  [Fonts.regular]: PlusJakartaSans_400Regular,
+  [Fonts.medium]: PlusJakartaSans_500Medium,
+  [Fonts.semibold]: PlusJakartaSans_600SemiBold,
+  [Fonts.bold]: PlusJakartaSans_700Bold,
+  [Fonts.extrabold]: PlusJakartaSans_800ExtraBold,
+};
+
+const theme = {
+  ...DefaultTheme,
+  colors: { ...DefaultTheme.colors, background: Palette.canvas, primary: Palette.primary },
+};
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
+  // The native splash stays up (preventAutoHideAsync) until fonts are ready — no flash of system font.
+  const [fontsLoaded, fontError] = useFonts(FontAssets);
+  if (!fontsLoaded && !fontError) return null;
+
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="index" />
-        <Stack.Screen name="home" />
-        <Stack.Screen name="explore" />
-      </Stack>
-    </ThemeProvider>
+    <GestureHandlerRootView style={styles.fill}>
+      <SafeAreaProvider>
+        <ThemeProvider value={theme}>
+          <ToastProvider>
+            <AuthProvider>
+              <LocationProvider>
+                <OrderDraftProvider>
+                  <StatusBar style="dark" />
+                  <Stack
+                    screenOptions={{
+                      headerShown: false,
+                      animation: 'slide_from_right',
+                      contentStyle: { backgroundColor: Palette.canvas },
+                    }}>
+                    <Stack.Screen name="index" options={{ animation: 'fade' }} />
+                    <Stack.Screen name="auth" options={{ animation: 'fade_from_bottom' }} />
+                    <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
+                    <Stack.Screen name="service/[slug]" />
+                    <Stack.Screen name="checkout" />
+                    <Stack.Screen name="payment/[id]" options={{ gestureEnabled: false }} />
+                    <Stack.Screen name="order/[id]" />
+                    <Stack.Screen name="addresses" />
+                    <Stack.Screen name="help" />
+                  </Stack>
+                </OrderDraftProvider>
+              </LocationProvider>
+            </AuthProvider>
+          </ToastProvider>
+        </ThemeProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
+
+const styles = StyleSheet.create({ fill: { flex: 1 } });

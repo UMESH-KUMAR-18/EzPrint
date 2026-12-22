@@ -8,6 +8,18 @@ class CredentialsRequest(BaseModel):
     password: str = Field(min_length=8, max_length=128)
 
 
+class EmailStatusRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+
+
+class EmailStatusResponse(BaseModel):
+    """Drives the identifier-first sign-in: which screen comes after the email step."""
+
+    exists: bool
+    has_password: bool
+    has_google: bool
+
+
 class RegisterRequest(CredentialsRequest):
     full_name: str | None = Field(default=None, max_length=120)
 
@@ -31,6 +43,22 @@ class UserResponse(BaseModel):
     id: int
     email: str
     full_name: str | None
+    phone: str | None = None
+    is_admin: bool = False
+    has_password: bool = False
+    has_google: bool = False
+
+    @classmethod
+    def from_user(cls, user: object) -> "UserResponse":
+        response = cls.model_validate(user)
+        response.has_password = bool(getattr(user, "password_hash", None))
+        response.has_google = bool(getattr(user, "google_sub", None))
+        return response
+
+
+class ProfileUpdateRequest(BaseModel):
+    full_name: str | None = Field(default=None, min_length=1, max_length=120)
+    phone: str | None = Field(default=None, pattern=r"^\+?[0-9]{10,13}$")
 
 
 class AuthResponse(BaseModel):

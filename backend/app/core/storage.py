@@ -1,0 +1,179 @@
+"""Direct-to-storage uploads via pre-signed URLs.
+
+Production: an S3-compatible bucket (AWS S3, Cloudflare R2, DigitalOcean Spaces). The app PUTs
+bytes straight to the bucket, so PDFs never pass through FastAPI memory.
+
+Development (CLOUD_STORAGE_BUCKET empty): a local disk store under ``backend/media`` that mimics
+the same pre-signed PUT contract. Bodies are streamed to disk in chunks, never buffered whole.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from functools import lru_cache
+import logging
+from pathlib import Path
+import tempfile
+
+from jose import JWTError, jwt
+
+from app.core.config import BACKEND_DIR, settings
+
+logger = logging.getLogger(__name__)
+
+MEDIA_DIR = BACKEND_DIR / "media"
+PUBLIC_PREFIX = "public/"
+PRESIGN_EXPIRY_SECONDS = 15 * 60
+
+ALLOWED_TYPES: dict[str, set[str]] = {
+    "document": {"application/pdf"},
+    "image": {"image/jpeg", "image/png", "image/heic", "image/heif", "image/webp"},
+    "banner": {"image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml"},
+}
+
+EXTENSIONS = {
+    "application/pdf": "pdf",
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/heic": "heic",
+    "image/heif": "heif",
+    "image/webp": "webp",
+    "image/gif": "gif",
+    "image/svg+xml": "svg",
+}
+
+
+def build_storage_key(kind: str, upload_id: str, content_type: str) -> str:
+    ext = EXTENSIONS.get(content_type, "bin")
+    if kind == "banner":
+        return f"{PUBLIC_PREFIX}banners/{upload_id}.{ext}"
+    folder = "docs" if kind == "document" else "photos"
+    return f"private/{folder}/{upload_id}.{ext}"
+
+
+@lru_cache
+def _s3_client():
+    import boto3  # imported lazily so local development does not need credentials
+
+    return boto3.client(
+        "s3",
+        endpoint_url=settings.CLOUD_STORAGE_ENDPOINT or None,
+        region_name=settings.CLOUD_STORAGE_REGION or None,
+        aws_access_key_id=settings.CLOUD_STORAGE_ACCESS_KEY or None,
+        aws_secret_access_key=settings.CLOUD_STORAGE_SECRET_KEY or None,
+    )
+
+
+def create_local_upload_token(upload_id: str) -> str:
+    now = datetime.now(timezone.utc)
+    payload = {
+        "type": "upload",
+        "uid": upload_id,
+        "iat": now,
+        "exp": now + timedelta(seconds=PRESIGN_EXPIRY_SECONDS),
+    }
+    return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+
+
+def read_local_upload_token(token: str) -> str | None:
+    try:
+        claims = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
+    except JWTError:
+        return None
+    if claims.get("type") != "upload" or not isinstance(claims.get("uid"), str):
+        return None
+    return claims["uid"]
+
+
+def presign_put(upload_id: str, storage_key: str, content_type: str, api_base: str) -> dict:
+    """Return the URL, method and headers the client must use to upload the bytes."""
+    if settings.uses_cloud_storage:
+        url = _s3_client().generate_presigned_url(
+            "put_object",
+            Params={
+                "Bucket": settings.CLOUD_STORAGE_BUCKET,
+                "Key": storage_key,
+                "ContentType": content_type,
+            },
+            ExpiresIn=PRESIGN_EXPIRY_SECONDS,
+        )
+        return {"url": url, "method": "PUT", "headers": {"Content-Type": content_type}}
+    token = create_local_upload_token(upload_id)
+    return {
+        "url": f"{api_base.rstrip('/')}/uploads/local/{token}",
+        "method": "PUT",
+        "headers": {"Content-Type": content_type},
+    }
+
+
+def local_path(storage_key: str) -> Path:
+    path = (MEDIA_DIR / storage_key).resolve()
+    if MEDIA_DIR.resolve() not in path.parents:
+        raise ValueError("Invalid storage key")
+    return path
+
+
+def stored_size(storage_key: str) -> int | None:
+    """Return the stored object's size in bytes, or None if it does not exist."""
+    if settings.uses_cloud_storage:
+        try:
+            head = _s3_client().head_object(Bucket=settings.CLOUD_STORAGE_BUCKET, Key=storage_key)
+            return int(head["ContentLength"])
+        except Exception:  # noqa: BLE001 - botocore raises a family of client errors
+            return None
+    path = local_path(storage_key)
+    return path.stat().st_size if path.exists() else None
+
+
+def count_pdf_pages(storage_key: str) -> int | None:
+    """Best-effort page count so pricing never trusts a client-supplied number alone."""
+    try:
+        from pypdf import PdfReader
+    except ImportError:  # pragma: no cover
+        return None
+    try:
+        if settings.uses_cloud_storage:
+            with tempfile.NamedTemporaryFile(suffix=".pdf") as handle:
+                _s3_client().download_fileobj(settings.CLOUD_STORAGE_BUCKET, storage_key, handle)
+                handle.flush()
+                return len(PdfReader(handle.name, strict=False).pages)
+        return len(PdfReader(str(local_path(storage_key)), strict=False).pages)
+    except Exception as exc:  # noqa: BLE001 - malformed PDFs raise many error types
+        logger.info("Could not count PDF pages for %s (%s)", storage_key, exc.__class__.__name__)
+        return None
+
+
+def public_url(storage_key_or_url: str, server_base: str) -> str:
+    """Resolve a stored banner reference to an absolute URL the app can load."""
+    value = storage_key_or_url.strip()
+    if value.startswith(("http://", "https://", "data:")):
+        return value
+    if value.startswith("/"):
+        return f"{server_base.rstrip('/')}{value}"
+    if settings.uses_cloud_storage and settings.CLOUD_STORAGE_PUBLIC_URL:
+        return f"{settings.CLOUD_STORAGE_PUBLIC_URL.rstrip('/')}/{value}"
+    if value.startswith(PUBLIC_PREFIX):
+        return f"{server_base.rstrip('/')}/media/{value[len(PUBLIC_PREFIX):]}"
+    return f"{server_base.rstrip('/')}/{value}"
+
+
+def presigned_download_url(storage_key: str) -> str | None:
+    if not settings.uses_cloud_storage:
+        return None
+    return _s3_client().generate_presigned_url(
+        "get_object",
+        Params={"Bucket": settings.CLOUD_STORAGE_BUCKET, "Key": storage_key},
+        ExpiresIn=PRESIGN_EXPIRY_SECONDS,
+    )
+
+
+def delete_object(storage_key: str) -> None:
+    try:
+        if settings.uses_cloud_storage:
+            _s3_client().delete_object(Bucket=settings.CLOUD_STORAGE_BUCKET, Key=storage_key)
+        else:
+            path = local_path(storage_key)
+            if path.exists():
+                path.unlink()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Could not delete %s (%s)", storage_key, exc.__class__.__name__)

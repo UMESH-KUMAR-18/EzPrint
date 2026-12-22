@@ -42,3 +42,6 @@ Thumbs.db
 .vscode/
 .idea/
 *.log
+
+# Local development uploads (customer files & banner images)
+backend/media/

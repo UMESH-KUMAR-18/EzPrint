@@ -21,3 +21,5 @@ class PinCodeCheckResponse(BaseModel):
     serviceable: bool
     sla_hours: int = 24
     message: str
+    city: str | None = None
+    zone_name: str | None = None

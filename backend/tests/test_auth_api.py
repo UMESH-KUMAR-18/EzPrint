@@ -47,6 +47,27 @@ class AuthApiTests(unittest.TestCase):
                 db.execute(table.delete())
             db.commit()
 
+    def test_email_status_drives_identifier_first_flow(self) -> None:
+        url = "/api/v1/auth/email-status"
+        fresh = self.client.post(url, json={"email": "new@example.edu"})
+        self.assertEqual(fresh.status_code, 200)
+        self.assertEqual(fresh.json(), {"exists": False, "has_password": False, "has_google": False})
+
+        with self.session_factory() as db:
+            db.add(User(email="pw@example.edu", password_hash="x"))
+            db.add(User(email="g@example.edu", google_sub="google-123"))
+            db.commit()
+
+        self.assertEqual(
+            self.client.post(url, json={"email": "  PW@Example.edu "}).json(),
+            {"exists": True, "has_password": True, "has_google": False},
+        )
+        self.assertEqual(
+            self.client.post(url, json={"email": "g@example.edu"}).json(),
+            {"exists": True, "has_password": False, "has_google": True},
+        )
+        self.assertEqual(self.client.post(url, json={"email": "not-an-email"}).status_code, 422)
+
     def test_signup_login_refresh_rotation_and_logout(self) -> None:
         delivered: dict[str, str] = {}
         with patch(

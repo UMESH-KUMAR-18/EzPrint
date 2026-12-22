@@ -14,9 +14,10 @@ This file is the persistent project rulebook for **EzPrint** (on-demand PDF prin
 
 ## 2. Single Source of Truth (Mandatory in Code)
 
-- **Always import design tokens** from `frontend/src/constants/designTokens.ts` (`Palette`, `Space`, `Radii`, `Typography`, `Elevation`, `Motion`, `HapticsPolicy`, `Layout`).
+- **Always import design tokens** from `frontend/src/constants/designTokens.ts` (`Palette`, `Fonts`, `Space`, `Radii`, `Typography`, `Elevation`, `Motion`, `HapticsPolicy`, `Layout`).
 - **Never hardcode** raw hex colors, arbitrary spacing, border radii, or spring constants directly inside components or screens.
 - Keep `frontend/src/constants/theme.ts` aligned with `designTokens.ts`.
+- **Before building or changing any UI, read and follow [`UI_GUIDELINES.md`](UI_GUIDELINES.md)** (typography, colour ratios, screen-fit rules, copy & trust, pre-ship checklist).
 
 ---
 

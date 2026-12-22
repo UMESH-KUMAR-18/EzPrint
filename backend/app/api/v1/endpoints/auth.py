@@ -29,6 +29,8 @@ from app.models.user import EmailVerification, RefreshToken, User, utc_now
 from app.schemas.auth import (
     AuthResponse,
     CredentialsRequest,
+    EmailStatusRequest,
+    EmailStatusResponse,
     GoogleAuthRequest,
     MessageResponse,
     RefreshRequest,
@@ -60,7 +62,7 @@ def _auth_response(db: Session, user: User) -> AuthResponse:
         refresh_token=refresh_token,
         expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         refresh_expires_in=settings.REFRESH_TOKEN_EXPIRE_DAYS * 86400,
-        user=UserResponse.model_validate(user),
+        user=UserResponse.from_user(user),
     )
 
 
@@ -91,11 +93,36 @@ def _send_verification_email(email: str, code: str) -> None:
         )
         response.raise_for_status()
     except httpx.HTTPError as exc:
-        logger.warning("Resend email delivery failed (%s).", exc.__class__.__name__)
+        reason = exc.__class__.__name__
+        if isinstance(exc, httpx.HTTPStatusError):
+            try:
+                reason = f"HTTP {exc.response.status_code}: {exc.response.json().get('message', '')}"
+            except ValueError:
+                reason = f"HTTP {exc.response.status_code}"
+        logger.warning("Resend email delivery failed (%s).", reason)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="We couldn't send your verification email. Please try again.",
         ) from exc
+
+
+@router.post(
+    "/email-status",
+    response_model=EmailStatusResponse,
+    summary="Which sign-in step follows the email (identifier-first flow)",
+)
+def email_status(payload: EmailStatusRequest, db: Session = Depends(get_db)) -> EmailStatusResponse:
+    # /register (409) and /login (Google-only message) already disclose whether an email is
+    # registered; this only lets the app pick the right next screen without a failed attempt.
+    email = normalize_email(payload.email)
+    if "@" not in email:
+        raise HTTPException(status_code=422, detail="Enter a valid email address.")
+    user = db.scalar(select(User).where(User.email == email))
+    return EmailStatusResponse(
+        exists=user is not None,
+        has_password=bool(user and user.password_hash),
+        has_google=bool(user and user.google_sub),
+    )
 
 
 @router.post(
@@ -215,6 +242,11 @@ def verify_email(
 def login(payload: CredentialsRequest, db: Session = Depends(get_db)) -> AuthResponse:
     email = normalize_email(payload.email)
     user = db.scalar(select(User).where(User.email == email))
+    if user and not user.password_hash and user.google_sub:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="This email signs in with Google. Tap “Continue with Google”.",
+        )
     if not user or not user.password_hash or not verify_password(
         payload.password, user.password_hash
     ):

@@ -4,11 +4,18 @@ from contextlib import asynccontextmanager
 import logging
 
 from fastapi import FastAPI
+from pathlib import Path
+
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.db_setting import check_db_connection, engine, init_db
+from app.core.storage import MEDIA_DIR
+
+ADMIN_UI_DIR = Path(__file__).resolve().parent / "admin_ui"
 
 logging.basicConfig(
     level=logging.DEBUG if settings.DEBUG else logging.INFO,
@@ -55,6 +62,20 @@ def create_application() -> FastAPI:
     )
 
     application.include_router(api_router, prefix=settings.API_V1_PREFIX)
+
+    # Public media (banner images) for the local development store.
+    public_media = MEDIA_DIR / "public"
+    public_media.mkdir(parents=True, exist_ok=True)
+    application.mount("/media", StaticFiles(directory=public_media), name="media")
+
+    # Operations admin panel (static single-page app talking to /api/v1/admin).
+    @application.get("/admin", include_in_schema=False)
+    def admin_redirect() -> RedirectResponse:
+        return RedirectResponse(url="/admin/")
+
+    application.mount(
+        "/admin", StaticFiles(directory=ADMIN_UI_DIR, html=True), name="admin-ui"
+    )
 
     @application.get("/", tags=["Root"])
     def root() -> dict[str, str]:

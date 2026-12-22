@@ -3,7 +3,7 @@
 from collections.abc import Generator
 import logging
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -53,9 +53,34 @@ def check_db_connection() -> tuple[bool, str | None]:
         return False, str(exc.__class__.__name__)
 
 
+def _add_missing_columns() -> None:
+    """Add columns introduced after a table was first created (create_all never alters)."""
+    additions = {
+        "users": {
+            "phone": "VARCHAR(20)",
+            "is_admin": "BOOLEAN NOT NULL DEFAULT FALSE",
+        },
+    }
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    with engine.begin() as connection:
+        for table, columns in additions.items():
+            if table not in tables:
+                continue
+            present = {column["name"] for column in inspector.get_columns(table)}
+            for name, ddl in columns.items():
+                if name not in present:
+                    logger.info("Adding column %s.%s", table, name)
+                    connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+
+
 def init_db() -> None:
-    """Create database tables registered on Base.metadata if reachable."""
+    """Create database tables registered on Base.metadata if reachable, then seed defaults."""
     # Import models here so Base.metadata includes all mapped tables.
     from app import models  # noqa: F401
+    from app.core.commerce import seed_defaults
 
+    _add_missing_columns()
     Base.metadata.create_all(bind=engine)
+    with SessionLocal() as db:
+        seed_defaults(db)

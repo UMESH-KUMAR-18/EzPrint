@@ -50,6 +50,31 @@ export const Palette = {
   skeletonHighlight: '#F8FAFC',
   darkSkeletonBase: '#1E293B',
   darkSkeletonHighlight: '#334155',
+
+  // Overlays & glows (banners, sheets, hero art)
+  scrim: 'rgba(15, 13, 46, 0.5)',
+  bannerShade: 'rgba(30, 27, 75, 0.82)',
+  bannerShadeClear: 'rgba(30, 27, 75, 0)',
+  heroGlow: '#818CF8',
+  primaryDeep: '#252081', // Bottom stop of the brand hero gradient (primary → primaryDeep)
+  onBrandGlass: 'rgba(255, 255, 255, 0.10)', // Frosted chips/cards sitting on the indigo hero
+  onBrandBorder: 'rgba(255, 255, 255, 0.18)',
+  inverseMuted: '#C7D2FE',
+  ctaSoft: '#FFEDD5',
+
+  // Decorative service-tile accents (never used for status semantics)
+  accentPink: '#BE185D',
+  accentPinkSoft: '#FCE7F3',
+  accentSky: '#0369A1',
+  accentSkySoft: '#E0F2FE',
+  accentViolet: '#6D28D9',
+  accentVioletSoft: '#EDE9FE',
+  accentSlate: '#334155',
+  accentSlateSoft: '#F1F5F9',
+  googleBlue: '#4285F4',
+  googleRed: '#EA4335',
+  googleYellow: '#FBBC05',
+  googleGreen: '#34A853',
 } as const;
 
 export const Space = {
@@ -74,40 +99,97 @@ export const Radii = {
   pill: 999,
 } as const;
 
+/**
+ * Brand typeface: Plus Jakarta Sans (free, Google Fonts) — a geometric grotesque in the same family
+ * of feel as the commercial Gilroy used by Swiggy, with a large x-height that stays legible at 12px.
+ *
+ * Each weight is its own font family. NEVER set `fontWeight` with these families: Android would
+ * synthesise a smeared "fake bold" on top of the real weight. Pick a weight via `Fonts.*` instead.
+ * Loaded once in `app/_layout.tsx` (`FontAssets`).
+ */
+export const Fonts = {
+  regular: 'PlusJakartaSans_400Regular',
+  medium: 'PlusJakartaSans_500Medium',
+  semibold: 'PlusJakartaSans_600SemiBold',
+  bold: 'PlusJakartaSans_700Bold',
+  extrabold: 'PlusJakartaSans_800ExtraBold',
+} as const;
+
+/**
+ * Type scale (mobile, 8pt rhythm). Headlines use tight leading (~1.15×) and negative tracking;
+ * body copy uses ~1.45× leading for comfortable reading. Sentence case everywhere except `micro`.
+ *   display 28 · heroTitle 24 · title 20 · sectionTitle 17 · cardTitle 15 · body 14 · label 13 · caption 12 · micro 11
+ */
 export const Typography = {
   tabularNums: { fontVariant: ['tabular-nums'] } as TextStyle,
-  heroTitle: {
+  display: {
+    fontFamily: Fonts.extrabold,
     fontSize: 28,
-    lineHeight: 34,
-    fontWeight: '800',
-    letterSpacing: -0.5,
+    lineHeight: 33,
+    letterSpacing: -0.8,
+  } as TextStyle,
+  heroTitle: {
+    fontFamily: Fonts.extrabold,
+    fontSize: 24,
+    lineHeight: 29,
+    letterSpacing: -0.6,
+  } as TextStyle,
+  title: {
+    fontFamily: Fonts.extrabold,
+    fontSize: 20,
+    lineHeight: 25,
+    letterSpacing: -0.4,
+  } as TextStyle,
+  price: {
+    fontFamily: Fonts.extrabold,
+    fontSize: 20,
+    lineHeight: 24,
+    letterSpacing: -0.4,
+    fontVariant: ['tabular-nums'],
   } as TextStyle,
   sectionTitle: {
-    fontSize: 18,
-    lineHeight: 24,
-    fontWeight: '700',
-    letterSpacing: -0.2,
+    fontFamily: Fonts.bold,
+    fontSize: 17,
+    lineHeight: 22,
+    letterSpacing: -0.3,
   } as TextStyle,
   cardTitle: {
+    fontFamily: Fonts.bold,
     fontSize: 15,
     lineHeight: 20,
-    fontWeight: '700',
+    letterSpacing: -0.15,
   } as TextStyle,
   body: {
+    fontFamily: Fonts.medium,
     fontSize: 14,
     lineHeight: 20,
-    fontWeight: '500',
+  } as TextStyle,
+  bodyStrong: {
+    fontFamily: Fonts.semibold,
+    fontSize: 14,
+    lineHeight: 20,
+  } as TextStyle,
+  label: {
+    fontFamily: Fonts.semibold,
+    fontSize: 13,
+    lineHeight: 18,
+  } as TextStyle,
+  button: {
+    fontFamily: Fonts.bold,
+    fontSize: 15,
+    lineHeight: 20,
+    letterSpacing: 0.1,
   } as TextStyle,
   caption: {
+    fontFamily: Fonts.semibold,
     fontSize: 12,
     lineHeight: 16,
-    fontWeight: '600',
   } as TextStyle,
   micro: {
+    fontFamily: Fonts.bold,
     fontSize: 11,
     lineHeight: 14,
-    fontWeight: '700',
-    letterSpacing: 0.4,
+    letterSpacing: 0.6,
   } as TextStyle,
 } as const;
 
@@ -144,6 +226,22 @@ export const Elevation = {
       default: {},
     }),
   } as ViewStyle,
+  floating: {
+    ...Platform.select({
+      ios: {
+        shadowColor: '#1E1B4B',
+        shadowOffset: { width: 0, height: 10 },
+        shadowOpacity: 0.14,
+        shadowRadius: 24,
+      },
+      android: {
+        elevation: 12,
+      },
+      default: {
+        boxShadow: '0 10px 30px rgba(30, 27, 75, 0.14)',
+      },
+    }),
+  } as ViewStyle,
   ctaGlow: {
     ...Platform.select({
       ios: {
@@ -174,10 +272,21 @@ export const Motion = {
     stiffness: 200,
     mass: 0.9,
   },
+  gentleSpring: {
+    damping: 14,
+    stiffness: 140,
+    mass: 1,
+  },
   pressScale: 0.97,
   shimmerDurationMs: 1300,
   slaPulseDurationMs: 1800,
   fastTransitionMs: 180,
+  staggerMs: 70,
+  bannerAutoplayMs: 4000,
+  bannerResumeAfterMs: 6000,
+  quoteDebounceMs: 250,
+  toastDurationMs: 2800,
+  resendCooldownSeconds: 60,
 } as const;
 
 /**
@@ -193,13 +302,22 @@ export const HapticsPolicy = {
 
 export const Layout = {
   minTouchTarget: 44,
+  /** Primary buttons & text inputs share one height so stacked forms line up. */
+  buttonHeight: 52,
+  /** Below this window height, auth/onboarding screens collapse decorative art to stay scroll-free. */
+  compactHeight: 700,
   stickyCheckoutBarHeight: 74,
   maxContentWidth: 800,
+  screenPadding: 16,
+  tabBarHeight: 64,
+  bannerAspectRatio: 2,
+  iconSize: 22,
 } as const;
 
 export const DesignTokens = {
   name: 'Swiggy Cobalt',
   palette: Palette,
+  fonts: Fonts,
   space: Space,
   radii: Radii,
   typography: Typography,

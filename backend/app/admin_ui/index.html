@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>EzPrint Ops · Admin</title>
+  <link rel="stylesheet" href="admin.css" />
+</head>
+<body>
+  <!-- Login -->
+  <section id="login-view" class="login hidden" aria-label="Admin sign in">
+    <div class="login-art" aria-hidden="true">
+      <div class="login-art-inner">
+        <div class="brand brand-inverse"><span class="logo">e</span>EzPrint <span class="brand-tag">Ops</span></div>
+        <h1>Run the 24-hour promise.</h1>
+        <p>Banners, live areas, orders and pricing — one calm control room.</p>
+        <div class="art-cards">
+          <div class="art-card"><span class="dot dot-live"></span>24-HR SLA ACTIVE<small>18 live pin codes</small></div>
+          <div class="art-card art-card-2"><b>₹12,480</b><small>Paid today</small></div>
+        </div>
+      </div>
+    </div>
+    <form id="login-form" class="login-card" novalidate>
+      <h2>Admin sign in</h2>
+      <p class="muted">Use an account with admin access.</p>
+      <label>Email<input id="login-email" type="email" autocomplete="username" required placeholder="ops@ezprint.in" /></label>
+      <label>Password
+        <span class="pw-wrap">
+          <input id="login-password" type="password" autocomplete="current-password" required minlength="8" placeholder="••••••••" />
+          <button type="button" class="pw-toggle" data-toggle-pw="login-password">Show</button>
+        </span>
+      </label>
+      <div id="login-error" class="alert alert-error hidden" role="alert"></div>
+      <button class="btn btn-primary btn-block" type="submit" id="login-submit">Sign in</button>
+      <p class="tiny muted">No admin yet? Run <code>python -m app.scripts.create_admin you@example.com</code> in <code>backend/</code>, or add your email to <code>ADMIN_EMAILS</code> in <code>.env</code>.</p>
+    </form>
+  </section>
+
+  <!-- App shell -->
+  <div id="app-view" class="shell hidden">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand"><span class="logo">e</span>EzPrint <span class="brand-tag">Ops</span></div>
+      <nav>
+        <a href="#/overview" data-nav="overview"><svg viewBox="0 0 24 24"><path d="M3 13h8V3H3zm10 8h8V11h-8zM3 21h8v-6H3zm10-18v6h8V3z"/></svg>Overview</a>
+        <a href="#/orders" data-nav="orders"><svg viewBox="0 0 24 24"><path d="M7 4h10l3 4v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V8zm0 0v4h13M9 13h6"/></svg>Orders<span class="nav-badge hidden" id="nav-verify-badge"></span></a>
+        <a href="#/banners" data-nav="banners"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 15l5-5 4 4 3-3 6 6"/></svg>Banners</a>
+        <a href="#/pincodes" data-nav="pincodes"><svg viewBox="0 0 24 24"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12zm0-9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg>Areas &amp; pin codes</a>
+        <a href="#/services" data-nav="services"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2M6 14h12v7H6z"/></svg>Services &amp; pricing</a>
+        <a href="#/users" data-nav="users"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm13 10v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>Customers</a>
+      </nav>
+      <div class="sidebar-foot">
+        <div class="me"><span class="avatar" id="me-avatar">A</span><span><b id="me-name">Admin</b><small id="me-email"></small></span></div>
+        <button class="btn btn-ghost btn-sm" id="logout-btn">Sign out</button>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <button class="icon-btn menu-btn" id="menu-btn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+        <div>
+          <h1 id="page-title">Overview</h1>
+          <p class="muted" id="page-subtitle"></p>
+        </div>
+        <div class="topbar-actions" id="page-actions"></div>
+      </header>
+      <div id="view" class="view"></div>
+    </main>
+  </div>
+
+  <div id="drawer-root"></div>
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toasts" aria-live="polite"></div>
+
+  <script src="admin.js"></script>
+</body>
+</html>

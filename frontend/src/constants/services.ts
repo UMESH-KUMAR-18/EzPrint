@@ -1,0 +1,37 @@
+import {
+  BookOpen,
+  Camera,
+  FileText,
+  Image as ImageIcon,
+  Layers,
+  SquareUser,
+  type LucideIcon,
+} from 'lucide-react-native';
+
+import { Palette } from '@/constants/designTokens';
+
+export interface ServiceVisual {
+  icon: LucideIcon;
+  ink: string;
+  tint: string;
+}
+
+/** Icon + decorative accent for each service tile (colours come from designTokens only). */
+export const SERVICE_VISUALS: Record<string, ServiceVisual> = {
+  'document-printing': { icon: FileText, ink: Palette.primary, tint: Palette.primarySoft },
+  'photo-printing': { icon: ImageIcon, ink: Palette.accentPink, tint: Palette.accentPinkSoft },
+  'id-photos': { icon: SquareUser, ink: Palette.accentSky, tint: Palette.accentSkySoft },
+  polaroids: { icon: Camera, ink: Palette.accentViolet, tint: Palette.accentVioletSoft },
+  'project-binding': { icon: BookOpen, ink: Palette.accentSlate, tint: Palette.accentSlateSoft },
+  lamination: { icon: Layers, ink: Palette.primaryBright, tint: Palette.primarySoft },
+};
+
+export const FALLBACK_VISUAL: ServiceVisual = {
+  icon: FileText,
+  ink: Palette.primary,
+  tint: Palette.primarySoft,
+};
+
+export function visualFor(slug: string): ServiceVisual {
+  return SERVICE_VISUALS[slug] ?? FALLBACK_VISUAL;
+}

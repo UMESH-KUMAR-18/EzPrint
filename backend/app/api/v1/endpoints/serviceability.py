@@ -38,10 +38,13 @@ def check_pin_code_serviceability(
             pin_code=normalized,
             serviceable=True,
             message=f"Service available in {record.city}. Guaranteed 24-hour delivery.",
+            city=record.city,
+            zone_name=record.zone_name,
         )
 
     return PinCodeCheckResponse(
         pin_code=normalized,
         serviceable=False,
-        message="This pin code is not currently serviceable under our 24-hour SLA.",
+        message="We're expanding here soon! 24-hour delivery isn't live in this area yet.",
+        city=record.city if record else None,
     )
