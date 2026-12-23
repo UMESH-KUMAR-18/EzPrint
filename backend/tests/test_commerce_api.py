@@ -32,6 +32,10 @@ def make_pdf(pages: int) -> bytes:
     return buffer.getvalue()
 
 
+# A doorstep in Hauz Khas, New Delhi, and one far outside any zone (Mumbai).
+INSIDE = (28.5494, 77.2001)
+OUTSIDE = (19.0760, 72.8777)
+
 PNG_1PX = bytes.fromhex(
     "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
     "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082"
@@ -133,19 +137,23 @@ class CommerceApiTests(unittest.TestCase):
         self.assertEqual(r.status_code, 201, r.text)
         return r.json()
 
-    def add_pin(self, pin: str = "110016", active: bool = True) -> dict:
-        r = self.client.post("/api/v1/admin/pincodes", headers=self.admin_headers,
-                             json={"pin_code": pin, "city": "New Delhi", "zone_name": "Hauz Khas",
-                                   "is_active": active})
+    def add_zone(self, radius_km: float = 5, active: bool = True) -> dict:
+        """A circular delivery area centred near the INSIDE doorstep."""
+        r = self.client.post("/api/v1/admin/zones", headers=self.admin_headers, json={
+            "name": "Hauz Khas", "kind": "circle", "center_lat": 28.5450,
+            "center_lng": 77.1926, "radius_km": radius_km, "is_active": active})
         self.assertEqual(r.status_code, 201, r.text)
         return r.json()
 
-    def add_address(self, pin: str = "110016") -> dict:
-        r = self.client.post("/api/v1/addresses", headers=self.customer_headers, json={
-            "label": "Hostel", "full_name": "Asha Rao", "phone": "9876543210",
-            "line1": "Room 204, Aravali Hostel", "city": "New Delhi", "state": "Delhi",
+    def add_address(self, pin: str = "110016", at: tuple[float, float] | None = INSIDE) -> dict:
+        body = {
+            "label": "Home", "full_name": "Asha Rao", "phone": "9876543210",
+            "line1": "Flat 204, Aravali Apartments", "city": "New Delhi", "state": "Delhi",
             "pin_code": pin,
-        })
+        }
+        if at:
+            body |= {"latitude": at[0], "longitude": at[1]}
+        r = self.client.post("/api/v1/addresses", headers=self.customer_headers, json=body)
         self.assertEqual(r.status_code, 201, r.text)
         return r.json()
 
@@ -155,12 +163,19 @@ class CommerceApiTests(unittest.TestCase):
         self.assertEqual(
             [s["slug"] for s in services],
             ["document-printing", "project-binding", "photo-printing", "id-photos",
-             "lamination", "polaroids"],
+             "lamination", "polaroids", "stickers", "menus", "labels", "qr-cards"],
         )
         self.assertTrue(all(s["options"] for s in services))
         self.assertTrue(all(s["rate_card"] for s in services))
+        self.assertTrue(all(s["price_from"] and s["price_unit"] for s in services))
+        self.assertTrue(all(s["upload_hint"] for s in services))
         doc = services[0]
         self.assertIn({"label": "B&W", "value": "₹2/page"}, doc["rate_card"])
+        self.assertEqual((doc["price_from"], doc["price_unit"]), ("₹2", "per page"))
+        self.assertEqual(
+            {s["slug"] for s in services if s["category"] == "business"},
+            {"menus", "labels", "qr-cards"},
+        )
 
         seeded = self.client.get("/api/v1/banners").json()
         self.assertEqual(len(seeded), 3)
@@ -252,6 +267,49 @@ class CommerceApiTests(unittest.TestCase):
         lam = quote("lamination", {"size": "a4", "color": "color"}, [{"page_count": 2}])
         self.assertEqual(lam["subtotal"], 8000)
 
+    def test_shop_and_sticker_services(self) -> None:
+        def quote(slug: str, prefs: dict, files: list[dict]) -> dict:
+            r = self.client.post("/api/v1/quote", json={
+                "service_slug": slug, "preferences": prefs, "files": files})
+            self.assertEqual(r.status_code, 200, r.text)
+            return r.json()
+
+        # Stickers: 2 designs x 10 copies = 20 small glossy stickers x ₹8
+        stickers = quote("stickers", {"copies": 10}, [{}, {}])
+        self.assertEqual(stickers["subtotal"], 20 * 800)
+        self.assertEqual(stickers["summary"], "20 stickers")
+        # Waterproof full sheet: ₹45 + ₹30 lamination
+        sheet = quote("stickers", {"size": "sheet", "waterproof": "laminated"}, [{}])
+        self.assertEqual(sheet["subtotal"], 7500)
+
+        # Menus: 3-page A4 menu, double-sided -> 2 sheets; 10 copies
+        # printing 3 x ₹10 x 10 = ₹300, lamination 20 sheets x ₹30 = ₹600
+        menus = quote("menus", {"copies": 10}, [{"page_count": 3}])
+        self.assertEqual(menus["subtotal"], 90000)
+        self.assertEqual(menus["delivery_fee"], 0)
+        self.assertEqual(menus["summary"], "10 menus · 2 sheets each")
+        paper = quote("menus", {"size": "a5", "sides": "single", "finish": "paper"},
+                      [{"page_count": 2}])
+        self.assertEqual(paper["subtotal"], 2 * 600)
+
+        # Labels: 2 colour sheets of 24 -> ₹60, 48 labels
+        labels = quote("labels", {"sheets": 2}, [{}])
+        self.assertEqual(labels["subtotal"], 6000)
+        self.assertEqual(labels["summary"], "2 sheets · 48 labels")
+
+        # QR cards: 2 designs x 3 table cards x ₹25 + scan frame ₹20 per design
+        qr = quote("qr-cards", {"design": "framed", "copies": 3}, [{}, {}])
+        self.assertEqual(qr["subtotal"], 6 * 2500 + 2 * 2000)
+
+        # Readable option chips, without "None"/"1 per side" noise
+        doc = quote("document-printing", {"color": "color", "sides": "double", "copies": 2},
+                    [{"page_count": 4}])
+        self.assertEqual(doc["preference_labels"], ["Colour", "Double-sided", "Loose", "2 copies"])
+        photo = quote("photo-printing", {}, [{}])
+        self.assertEqual(photo["preference_labels"], ["4×6 in", "Glossy", "1 copy of each"])
+        ids = quote("id-photos", {"background": "blue"}, [{}])
+        self.assertIn("Light blue background", ids["preference_labels"])
+
     def test_lamination_accepts_pdf_and_photos(self) -> None:
         pdf = self.upload_pdf(1)
         png = self.upload_png()
@@ -282,7 +340,7 @@ class CommerceApiTests(unittest.TestCase):
         self.assertEqual(cfg.status_code, 200)
         self.assertIn("support_email", cfg.json())
 
-        self.add_pin()
+        self.add_zone()
         address = self.add_address()
         first = self.place_doc_order(address, pages=3)
         again = self.client.post(f"/api/v1/orders/{first['id']}/reorder",
@@ -339,7 +397,7 @@ class CommerceApiTests(unittest.TestCase):
         first = self.add_address()
         self.assertTrue(first["is_default"])
         self.assertFalse(first["serviceable"])
-        self.add_pin()
+        self.add_zone()
         second = self.add_address("110017")
         listed = self.client.get("/api/v1/addresses", headers=self.customer_headers).json()
         self.assertEqual(listed[0]["id"], first["id"])
@@ -365,14 +423,15 @@ class CommerceApiTests(unittest.TestCase):
 
         blocked = self.client.post("/api/v1/orders", headers=self.customer_headers, json=order_body)
         self.assertEqual(blocked.status_code, 409)
-        self.assertIn("expanding", blocked.json()["detail"])
+        self.assertIn("deliver", blocked.json()["detail"])
 
-        self.add_pin()
+        self.add_zone()
         created = self.client.post("/api/v1/orders", headers=self.customer_headers, json=order_body)
         self.assertEqual(created.status_code, 201, created.text)
         order = created.json()
         self.assertEqual(order["status"], "awaiting_payment")
         self.assertEqual(order["total_paise"], 4 * 200 + 2900)
+        self.assertEqual(order["preference_labels"], ["B&W", "Single-sided", "Loose", "1 copy"])
         self.assertTrue(order["payment"]["upi_url"].startswith("upi://pay?pa=ezprint%40okaxis"))
         self.assertIn(order["code"], order["payment"]["upi_url"])
 
@@ -412,7 +471,7 @@ class CommerceApiTests(unittest.TestCase):
         self.assertEqual(found["items"][0]["customer"]["email"], "student@example.edu")
 
     def test_simulated_payment_and_cancel(self) -> None:
-        self.add_pin()
+        self.add_zone()
         address = self.add_address()
         a = self.place_doc_order(address)
         sim = self.client.post(f"/api/v1/orders/{a['id']}/payment/simulate",
@@ -428,7 +487,7 @@ class CommerceApiTests(unittest.TestCase):
                                           headers=self.customer_headers).status_code, 409)
 
     def test_payment_webhook_requires_valid_signature(self) -> None:
-        self.add_pin()
+        self.add_zone()
         address = self.add_address()
         order = self.place_doc_order(address)
         payload = json.dumps({"order_code": order["code"], "status": "paid",
@@ -445,7 +504,7 @@ class CommerceApiTests(unittest.TestCase):
         self.assertEqual(fetched["payment_status"], "paid")
 
     def test_orders_are_private_to_their_owner(self) -> None:
-        self.add_pin()
+        self.add_zone()
         address = self.add_address()
         order = self.place_doc_order(address)
         self.assertEqual(self.client.get(f"/api/v1/orders/{order['id']}",
@@ -472,6 +531,117 @@ class CommerceApiTests(unittest.TestCase):
                                json={"pin_code": "110016", "city": "Delhi"})
         self.assertEqual(dup.status_code, 409)
         self.assertEqual(self.client.get("/admin/").status_code, 200)
+
+
+    # ------------------------------------------------------------------ delivery zones
+    def test_zone_geometry(self) -> None:
+        from app.core.zones import haversine_km, point_in_polygon
+
+        # Hauz Khas -> Connaught Place is roughly 10 km
+        self.assertAlmostEqual(haversine_km(28.5494, 77.2001, 28.6315, 77.2167), 9.3, delta=0.6)
+        square = [[0, 0], [0, 1], [1, 1], [1, 0]]
+        self.assertTrue(point_in_polygon(0.5, 0.5, square))
+        self.assertFalse(point_in_polygon(1.5, 0.5, square))
+        concave = [[0, 0], [0, 3], [3, 3], [3, 2], [1, 2], [1, 1], [3, 1], [3, 0]]  # a "C"
+        self.assertTrue(point_in_polygon(0.5, 2.5, concave))
+        self.assertFalse(point_in_polygon(1.5, 1.5, concave))
+
+    def check(self, at: tuple[float, float]) -> dict:
+        r = self.client.post("/api/v1/serviceability/location",
+                             json={"latitude": at[0], "longitude": at[1]})
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()
+
+    def test_location_checks_pause_and_address_states(self) -> None:
+        self.assertEqual(self.check(INSIDE)["reason"], "outside")  # no zones yet
+        zone = self.add_zone()
+        inside = self.check(INSIDE)
+        self.assertEqual((inside["serviceable"], inside["zone_name"]), (True, "Hauz Khas"))
+        self.assertEqual(self.check(OUTSIDE)["reason"], "outside")
+
+        # a drawn polygon around Mumbai makes the outside point live too
+        mumbai = [[19.20, 72.75], [19.20, 73.00], [18.90, 73.00], [18.90, 72.75]]
+        poly = self.client.post("/api/v1/admin/zones", headers=self.admin_headers, json={
+            "name": "Mumbai", "kind": "polygon", "points": mumbai})
+        self.assertEqual(poly.status_code, 201, poly.text)
+        self.assertEqual(self.check(OUTSIDE)["zone_name"], "Mumbai")
+
+        # addresses carry their delivery state; one without a map pin can't order
+        pinned = self.add_address()
+        unpinned = self.add_address(at=None)
+        self.assertTrue(pinned["serviceable"])
+        self.assertEqual(unpinned["delivery"]["reason"], "no_pin")
+        upload = self.upload_pdf(1, self.customer_headers)
+        blocked = self.client.post("/api/v1/orders", headers=self.customer_headers, json={
+            "service_slug": "document-printing", "upload_ids": [upload["id"]],
+            "address_id": unpinned["id"]})
+        self.assertEqual(blocked.status_code, 409)
+        self.assertIn("Pin this address", blocked.json()["detail"])
+
+        # pausing deliveries blocks orders everywhere, with the admin's message
+        paused = self.client.put("/api/v1/admin/delivery/settings", headers=self.admin_headers,
+                                 json={"paused": True, "pause_message": "Printer service day!"})
+        self.assertEqual(paused.status_code, 200, paused.text)
+        self.assertEqual(self.check(INSIDE)["reason"], "paused")
+        listed = self.client.get("/api/v1/addresses", headers=self.customer_headers).json()
+        self.assertEqual({a["delivery"]["reason"] for a in listed}, {"paused", "no_pin"})
+        blocked = self.client.post("/api/v1/orders", headers=self.customer_headers, json={
+            "service_slug": "document-printing", "upload_ids": [upload["id"]],
+            "address_id": pinned["id"]})
+        self.assertEqual((blocked.status_code, blocked.json()["detail"]),
+                         (409, "Printer service day!"))
+        self.client.put("/api/v1/admin/delivery/settings", headers=self.admin_headers,
+                        json={"paused": False})
+
+        # switching the zone off takes the area offline; the order snapshot keeps the pin
+        order = self.place_doc_order(pinned)
+        self.assertEqual(order["address"]["latitude"], INSIDE[0])
+        self.assertEqual(order["address"]["zone"], "Hauz Khas")
+        off = dict(zone, is_active=False)
+        self.client.put(f"/api/v1/admin/zones/{zone['id']}", headers=self.admin_headers, json=off)
+        self.assertEqual(self.check(INSIDE)["reason"], "outside")
+
+    def test_admin_zone_management_and_validation(self) -> None:
+        self.assertEqual(self.client.get("/api/v1/admin/delivery",
+                                         headers=self.customer_headers).status_code, 403)
+        bad = [
+            {"name": "No radius", "kind": "circle", "center_lat": 28.5, "center_lng": 77.2},
+            {"name": "Two points", "kind": "polygon", "points": [[28.5, 77.2], [28.6, 77.3]]},
+            {"name": "Huge", "kind": "circle", "center_lat": 28.5, "center_lng": 77.2,
+             "radius_km": 500},
+            {"name": "  ", "kind": "circle", "center_lat": 28.5, "center_lng": 77.2,
+             "radius_km": 3},
+        ]
+        for body in bad:
+            r = self.client.post("/api/v1/admin/zones", headers=self.admin_headers, json=body)
+            self.assertEqual(r.status_code, 422, body)
+
+        zone = self.add_zone(radius_km=0.5)  # the INSIDE doorstep is ~0.9 km from the centre
+        self.assertEqual(self.check(INSIDE)["reason"], "outside")
+        grown = self.client.put(f"/api/v1/admin/zones/{zone['id']}", headers=self.admin_headers,
+                                json=dict(zone, name="Campus", radius_km=8)).json()
+        self.assertEqual((grown["name"], grown["radius_km"]), ("Campus", 8))
+        self.assertTrue(self.check(INSIDE)["serviceable"])
+
+        shop = self.client.put("/api/v1/admin/delivery/settings", headers=self.admin_headers,
+                               json={"shop_lat": 28.5450, "shop_lng": 77.1926}).json()
+        self.assertEqual(shop["shop_lat"], 28.5450)
+        self.assertEqual(self.client.put("/api/v1/admin/delivery/settings",
+                                         headers=self.admin_headers,
+                                         json={"shop_lat": 28.5}).status_code, 422)
+        overview = self.client.get("/api/v1/admin/delivery", headers=self.admin_headers).json()
+        self.assertEqual(len(overview["zones"]), 1)
+        stats = self.client.get("/api/v1/admin/stats", headers=self.admin_headers).json()
+        self.assertEqual((stats["active_zones"], stats["deliveries_paused"]), (1, False))
+
+        self.assertEqual(self.client.delete(f"/api/v1/admin/zones/{zone['id']}",
+                                            headers=self.admin_headers).status_code, 204)
+        self.assertEqual(self.client.delete(f"/api/v1/admin/zones/{zone['id']}",
+                                            headers=self.admin_headers).status_code, 404)
+        half = self.client.post("/api/v1/addresses", headers=self.customer_headers, json={
+            "full_name": "Asha Rao", "phone": "9876543210", "line1": "Flat 1",
+            "city": "Delhi", "state": "Delhi", "pin_code": "110016", "latitude": 28.5})
+        self.assertEqual(half.status_code, 422)
 
 
 if __name__ == "__main__":

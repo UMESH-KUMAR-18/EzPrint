@@ -1,9 +1,7 @@
 import { X } from 'lucide-react-native';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
+import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-controller';
 import Animated, {
   Easing,
   interpolate,
@@ -53,6 +52,7 @@ export function BottomSheet({
 }: BottomSheetProps) {
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const keyboardOpen = useKeyboardState((s) => s.isVisible);
   const [mounted, setMounted] = useState(visible);
   const translateY = useSharedValue(height);
 
@@ -103,14 +103,13 @@ export function BottomSheet({
         <Animated.View style={[StyleSheet.absoluteFill, styles.scrim, scrimStyle]}>
           <Pressable accessibilityLabel="Close" style={styles.fill} onPress={onClose} />
         </Animated.View>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.container}
-          pointerEvents="box-none">
+        {/* Same on iOS and Android: the sheet rides on top of the keyboard and shrinks to the space
+            left above it (its body scrolls), so the focused field is never hidden or gapped. */}
+        <KeyboardAvoidingView behavior="padding" style={[styles.container, { paddingTop: insets.top + Space.sm }]} pointerEvents="box-none">
           <Animated.View
             style={[
               styles.sheet,
-              { maxHeight: height * maxHeightRatio, paddingBottom: Math.max(insets.bottom, Space.lg) },
+              { maxHeight: height * maxHeightRatio, paddingBottom: keyboardOpen ? Space.md : Math.max(insets.bottom, Space.lg) },
               sheetStyle,
             ]}>
             <GestureDetector gesture={pan}>
@@ -157,6 +156,7 @@ const styles = StyleSheet.create({
   scrim: { backgroundColor: Palette.scrim },
   container: { flex: 1, justifyContent: 'flex-end' },
   sheet: {
+    flexShrink: 1,
     backgroundColor: Palette.surface,
     borderTopLeftRadius: Radii.sheet,
     borderTopRightRadius: Radii.sheet,

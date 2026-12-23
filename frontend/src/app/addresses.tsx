@@ -1,10 +1,11 @@
 import { router, useFocusEffect } from 'expo-router';
-import { CircleCheck, MapPinPlus, Pencil, Plus, Sparkles, Star, Trash2 } from 'lucide-react-native';
+import { MapPinned, MapPinPlus, Pencil, Plus, Star, Trash2 } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DeliveryPill } from '@/components/delivery/DeliveryBits';
 import { AddressFormSheet, labelIcon } from '@/components/order/AddressFormSheet';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
@@ -13,13 +14,14 @@ import { PressableScale } from '@/components/ui/PressableScale';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Elevation, Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
 import { useAuth } from '@/context/AuthContext';
+import { useDelivery } from '@/context/DeliveryContext';
 import { useToast } from '@/context/ToastContext';
 import { api, type Address } from '@/services/api';
 
 export default function AddressesScreen() {
   const { status } = useAuth();
   const toast = useToast();
-  const [addresses, setAddresses] = useState<Address[] | null>(null);
+  const { addresses, refresh } = useDelivery();
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Address | null>(null);
   const [deleting, setDeleting] = useState<Address | null>(null);
@@ -27,12 +29,11 @@ export default function AddressesScreen() {
 
   const load = useCallback(async () => {
     try {
-      setAddresses(await api.addresses());
+      await refresh();
     } catch (e) {
       toast.show(e instanceof Error ? e.message : 'Could not load addresses', 'error');
-      setAddresses((a) => a ?? []);
     }
-  }, [toast]);
+  }, [refresh, toast]);
 
   useFocusEffect(
     useCallback(() => {
@@ -41,10 +42,9 @@ export default function AddressesScreen() {
     }, [status, load])
   );
 
-  const openNew = () => {
-    setEditing(null);
-    setFormOpen(true);
-  };
+  // New addresses start on the map (step 1), then the details sheet (step 2).
+  const openNew = () => router.push('/location-picker');
+  const pinOnMap = (a: Address) => router.push({ pathname: '/location-picker', params: { addressId: String(a.id) } });
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -59,7 +59,7 @@ export default function AddressesScreen() {
             </View>
           ))
         ) : addresses.length === 0 ? (
-          <EmptyState icon={MapPinPlus} title="No saved addresses" text="Add your hostel, home or office once — checkout becomes a single tap." actionLabel="Add an address" onAction={openNew} />
+          <EmptyState icon={MapPinPlus} title="No saved addresses" text="Pin your home or office once, and checkout becomes a single tap." actionLabel="Add an address" onAction={openNew} />
         ) : (
           addresses.map((a, i) => {
             const Icon = labelIcon(a.label);
@@ -82,13 +82,14 @@ export default function AddressesScreen() {
                 <Text style={styles.addr}>
                   {[a.line1, a.line2, a.landmark, a.city, a.state].filter(Boolean).join(', ')} – {a.pin_code}
                 </Text>
-                <View style={[styles.serviceable, { backgroundColor: a.serviceable ? Palette.slaSoft : Palette.primarySoft }]}>
-                  {a.serviceable ? <CircleCheck size={14} color={Palette.slaSuccess} /> : <Sparkles size={14} color={Palette.primaryBright} />}
-                  <Text style={[styles.serviceableText, { color: a.serviceable ? Palette.slaSuccess : Palette.primary }]}>
-                    {a.serviceable ? '24-hour delivery available' : 'Expanding here soon'}
-                  </Text>
-                </View>
+                <DeliveryPill delivery={a.delivery} />
                 <View style={styles.actions}>
+                  {a.latitude == null ? (
+                    <PressableScale onPress={() => pinOnMap(a)} style={styles.action} accessibilityLabel={`Pin ${a.label} address on the map`}>
+                      <MapPinned size={15} color={Palette.primary} />
+                      <Text style={styles.actionText}>Pin on map</Text>
+                    </PressableScale>
+                  ) : null}
                   <PressableScale onPress={() => { setEditing(a); setFormOpen(true); }} style={styles.action} accessibilityLabel={`Edit ${a.label} address`}>
                     <Pencil size={15} color={Palette.primary} />
                     <Text style={styles.actionText}>Edit</Text>
@@ -126,7 +127,16 @@ export default function AddressesScreen() {
         </View>
       ) : null}
 
-      <AddressFormSheet visible={formOpen} onClose={() => setFormOpen(false)} address={editing} onSaved={() => void load()} />
+      <AddressFormSheet
+        visible={formOpen}
+        onClose={() => setFormOpen(false)}
+        address={editing}
+        onSaved={() => void load()}
+        onChangePin={() => {
+          setFormOpen(false);
+          if (editing) pinOnMap(editing);
+        }}
+      />
       <BottomSheet visible={Boolean(deleting)} onClose={() => setDeleting(null)} title="Delete this address?" subtitle={deleting ? `${deleting.label} · ${deleting.line1}` : undefined} scrollable={false}>
         <View style={styles.confirmRow}>
           <Button label="Keep" variant="secondary" style={styles.flex} onPress={() => setDeleting(null)} />
@@ -169,8 +179,6 @@ const styles = StyleSheet.create({
   defaultText: { ...Typography.micro, color: Palette.textInverse, letterSpacing: 0.8 },
   name: { ...Typography.body, fontFamily: Fonts.bold, color: Palette.textPrimary },
   addr: { ...Typography.body, color: Palette.textSecondary },
-  serviceable: { flexDirection: 'row', alignItems: 'center', gap: Space.xs, alignSelf: 'flex-start', paddingHorizontal: Space.sm, paddingVertical: Space.xs, borderRadius: Radii.pill },
-  serviceableText: { ...Typography.caption },
   actions: { flexDirection: 'row', gap: Space.sm, borderTopWidth: 1, borderTopColor: Palette.border, paddingTop: Space.sm, marginTop: Space.xs },
   action: { flexDirection: 'row', alignItems: 'center', gap: Space.xs, minHeight: 36, paddingHorizontal: Space.sm, borderRadius: Radii.sm },
   actionText: { ...Typography.caption, color: Palette.primary, fontFamily: Fonts.bold },

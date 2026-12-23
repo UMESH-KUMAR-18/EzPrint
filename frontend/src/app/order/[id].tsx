@@ -103,9 +103,13 @@ export default function OrderDetailScreen() {
                 </View>
               ))}
               <View style={styles.chips}>
-                {Object.entries(order.preferences).map(([k, val]) => (
-                  <Text key={k} style={styles.chip}>{k.replace(/_/g, ' ')}: {String(val)}</Text>
-                ))}
+                {order.preference_labels
+                  ? order.preference_labels.map((label, i) => (
+                      <Text key={`${i}-${label}`} style={styles.chip}>{label}</Text>
+                    ))
+                  : Object.entries(order.preferences).map(([k, val]) => (
+                      <Text key={k} style={[styles.chip, styles.chipRaw]}>{k.replace(/_/g, ' ')}: {String(val)}</Text>
+                    ))}
               </View>
               {order.notes ? <Text style={styles.notes}>“{order.notes}”</Text> : null}
             </Card>
@@ -253,7 +257,8 @@ const styles = StyleSheet.create({
   fileName: { ...Typography.body, color: Palette.textSecondary, flex: 1 },
   meta: { ...Typography.caption, color: Palette.textMuted, fontFamily: Fonts.medium },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Space.xs },
-  chip: { ...Typography.caption, color: Palette.primary, backgroundColor: Palette.primarySoft, paddingHorizontal: Space.sm, paddingVertical: Space.xs, borderRadius: Radii.pill, overflow: 'hidden', textTransform: 'capitalize' },
+  chip: { ...Typography.caption, color: Palette.primary, backgroundColor: Palette.primarySoft, paddingHorizontal: Space.sm, paddingVertical: Space.xs, borderRadius: Radii.pill, overflow: 'hidden' },
+  chipRaw: { textTransform: 'capitalize' },
   notes: { ...Typography.caption, color: Palette.textSecondary, fontStyle: 'italic' },
   addrRow: { flexDirection: 'row', gap: Space.md, alignItems: 'flex-start' },
   addrTitle: { ...Typography.cardTitle, color: Palette.textPrimary },

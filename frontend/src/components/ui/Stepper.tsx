@@ -1,10 +1,11 @@
 import { Minus, Plus } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { PressableScale } from '@/components/ui/PressableScale';
-import { Fonts, Layout, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { haptic } from '@/lib/haptics';
 
 interface StepperProps {
   value: number;
@@ -16,12 +17,54 @@ interface StepperProps {
   unit?: string | null;
 }
 
-/** `+ / −` copy stepper with a rolling tabular number (Selection haptic per tick). */
+/** Press-and-hold repeat: a tick every `holdRepeatMs`, five steps a tick once held a while. */
+const FAST_AFTER_TICKS = 12;
+
+/** "1 copy" / "3 copies", "1 sheet" / "2 sheets". */
+function unitWord(unit: string, value: number): string {
+  if (value === 1) return unit;
+  return unit === 'copy' ? 'copies' : `${unit}s`;
+}
+
+/** `+ / −` stepper with a rolling tabular number (Selection haptic per tick, hold to repeat). */
 export function Stepper({ value, onChange, min, max, step = 1, label, unit }: StepperProps) {
   const [direction, setDirection] = useState<'up' | 'down'>('up');
   const canDec = value - step >= min;
   const canInc = value + step <= max;
-  const unitLabel = unit ? `${unit}${value === 1 ? '' : unit.endsWith('y') ? '' : 's'}` : '';
+  // Big quantities (50 menus, 100 stickers) shouldn't take 50 taps: holding a button repeats.
+  const current = useRef(value);
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    current.current = value;
+  }, [value]);
+
+  const stopRepeat = useCallback(() => {
+    if (timer.current) {
+      clearInterval(timer.current);
+      timer.current = null;
+    }
+  }, []);
+
+  useEffect(() => stopRepeat, [stopRepeat]);
+
+  const startRepeat = (sign: 1 | -1) => {
+    stopRepeat();
+    setDirection(sign > 0 ? 'up' : 'down');
+    let ticks = 0;
+    timer.current = setInterval(() => {
+      ticks += 1;
+      const jump = ticks > FAST_AFTER_TICKS ? step * 5 : step;
+      const next = Math.min(max, Math.max(min, current.current + sign * jump));
+      if (next === current.current) {
+        stopRepeat();
+        return;
+      }
+      current.current = next;
+      onChange(next);
+      haptic.stepper();
+    }, Motion.holdRepeatMs);
+  };
 
   return (
     <View style={styles.row}>
@@ -29,6 +72,7 @@ export function Stepper({ value, onChange, min, max, step = 1, label, unit }: St
         <Text style={styles.label}>{label}</Text>
         <Text style={styles.range}>
           {min}–{max}
+          {max - min >= 20 ? ' · hold to go faster' : ''}
         </Text>
       </View>
       <View style={styles.control} accessibilityRole="adjustable" accessibilityLabel={label}
@@ -42,6 +86,8 @@ export function Stepper({ value, onChange, min, max, step = 1, label, unit }: St
             setDirection('down');
             onChange(Math.max(min, value - step));
           }}
+          onLongPress={() => startRepeat(-1)}
+          onPressOut={stopRepeat}
           style={[styles.btn, !canDec && styles.btnDisabled]}>
           <Minus size={18} color={Palette.primary} strokeWidth={2.8} />
         </PressableScale>
@@ -52,7 +98,7 @@ export function Stepper({ value, onChange, min, max, step = 1, label, unit }: St
             style={styles.value}>
             {value}
           </Animated.Text>
-          {unitLabel ? <Text style={styles.unit}>{unit === 'copy' && value !== 1 ? 'copies' : unitLabel}</Text> : null}
+          {unit ? <Text style={styles.unit}>{unitWord(unit, value)}</Text> : null}
         </View>
         <PressableScale
           accessibilityLabel={`Increase ${label}`}
@@ -63,6 +109,8 @@ export function Stepper({ value, onChange, min, max, step = 1, label, unit }: St
             setDirection('up');
             onChange(Math.min(max, value + step));
           }}
+          onLongPress={() => startRepeat(1)}
+          onPressOut={stopRepeat}
           style={[styles.btn, styles.btnPlus, !canInc && styles.btnDisabled]}>
           <Plus size={18} color={Palette.textInverse} strokeWidth={2.8} />
         </PressableScale>

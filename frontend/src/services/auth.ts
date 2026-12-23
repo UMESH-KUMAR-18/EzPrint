@@ -118,6 +118,21 @@ export function signInWithEmail(email: string, password: string): Promise<AuthTo
   return post('/auth/login', { email, password });
 }
 
+/** Forgot password, step 1: email a 6-digit code to an existing account. */
+export function requestPasswordReset(email: string): Promise<ApiMessage> {
+  return post('/auth/password/forgot', { email });
+}
+
+/** Step 2: check the code before asking for a new password (wrong guesses count). */
+export function verifyResetCode(email: string, code: string): Promise<ApiMessage> {
+  return post('/auth/password/verify-code', { email, code });
+}
+
+/** Step 3: save the new password. Signs other devices out and returns a fresh session. */
+export function resetPassword(email: string, code: string, newPassword: string): Promise<AuthTokens> {
+  return post('/auth/password/reset', { email, code, new_password: newPassword });
+}
+
 export function signInWithGoogle(idToken: string): Promise<AuthTokens> {
   return post('/auth/google', { id_token: idToken });
 }

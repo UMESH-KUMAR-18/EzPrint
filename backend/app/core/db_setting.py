@@ -60,6 +60,10 @@ def _add_missing_columns() -> None:
             "phone": "VARCHAR(20)",
             "is_admin": "BOOLEAN NOT NULL DEFAULT FALSE",
         },
+        "addresses": {
+            "latitude": "DOUBLE PRECISION",
+            "longitude": "DOUBLE PRECISION",
+        },
     }
     inspector = inspect(engine)
     tables = set(inspector.get_table_names())

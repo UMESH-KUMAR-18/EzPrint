@@ -3,6 +3,7 @@ import { router, useFocusEffect } from 'expo-router';
 import {
   ChevronRight,
   CircleHelp,
+  KeyRound,
   LogIn,
   LogOut,
   Mail,
@@ -147,11 +148,20 @@ export default function ProfileScreen() {
           <Row index={1} icon={ReceiptText} title="Order history" subtitle="Track and reorder" onPress={() => router.navigate('/history')} />
         </View>
         <View style={styles.group}>
-          <Row index={2} icon={CircleHelp} title="Help & support" subtitle="FAQs, WhatsApp and call" onPress={() => router.push('/help')} />
+          <Row
+            index={2}
+            icon={KeyRound}
+            title={user.has_password ? 'Change password' : 'Set a password'}
+            subtitle={user.has_password ? 'Confirmed with a code sent to your email' : 'Log in with email too, not just Google'}
+            onPress={() => router.push('/change-password')}
+          />
           <Row index={3} icon={ShieldCheck} title="Privacy" subtitle="Your files are private and only used for your order" onPress={() => toast.show('Only you and our print team can open your files.', 'info')} />
         </View>
         <View style={styles.group}>
-          <Row index={4} icon={LogOut} title="Sign out" danger onPress={() => setConfirmOut(true)} />
+          <Row index={4} icon={CircleHelp} title="Help & support" subtitle="FAQs, WhatsApp and call" onPress={() => router.push('/help')} />
+        </View>
+        <View style={styles.group}>
+          <Row index={5} icon={LogOut} title="Sign out" danger onPress={() => setConfirmOut(true)} />
         </View>
         <Text style={styles.version}>EzPrint · v1.0.0</Text>
       </ScrollView>

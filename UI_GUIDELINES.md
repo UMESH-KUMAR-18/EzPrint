@@ -61,7 +61,7 @@ Sources: Swiggy brand book (swiggy.com/corporate, 2026); Blinkit engineering blo
 | `sectionTitle` | 17 / 22 | Bold | Section headers |
 | `cardTitle` | 15 / 20 | Bold | Card and list-row titles |
 | `button` | 15 / 20 | Bold | All button labels |
-| `body` / `bodyStrong` | 14 / 20 | Medium / SemiBold | Paragraphs, values |
+| `body` / `bodyStrong` | 15 / 22 | Medium / SemiBold | Paragraphs, bills, inputs (15px for comfortable reading) |
 | `label` | 13 / 18 | SemiBold | Field labels, inline errors |
 | `caption` | 12 / 16 | SemiBold | Metadata, helper text |
 | `micro` | 11 / 14 | Bold, +0.6, CAPS | Status badges and eyebrow labels only |
@@ -119,6 +119,7 @@ Proportions: **~70% neutral** (canvas `#F4F6FB` + white surfaces), **~20% ink** 
 | **Bottom sheets** | Size to content, max 90% of the screen height. If a sheet needs more than ~4 fields, it should be a screen. |
 | **Configure / checkout** | Content may scroll, but the price and primary action live in the sticky bottom bar (`Layout.stickyCheckoutBarHeight`), always visible. |
 | **Feeds (home, history)** | Natural scrolling is fine. Put the most important thing (active order, delivery promise) above the fold. |
+| **Home catalogue** | Order: greeting → active order (or "Print it again") → featured service → compact 3-column tiles grouped by `category` ("Everyday prints", "For shops & restaurants") → banners → how it works. Every service must be visible within ~1.5 screens; tiles show icon, name and the server's `price_from` ("from ₹8"). Promotions never sit above the catalogue. |
 
 Keyboard: use a `KeyboardAvoidingView` and keep the focused field and the primary button visible.
 `returnKeyType` moves to the next field or submits. Use `autoComplete` / `textContentType` so password managers and OTP autofill work.

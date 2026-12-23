@@ -4,9 +4,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.core.commerce import is_pin_serviceable
 from app.core.db_setting import get_db
 from app.core.deps import get_current_user
+from app.core.zones import DeliveryChecker
 from app.models.order import Address
 from app.models.user import User
 from app.schemas.auth import ProfileUpdateRequest, UserResponse
@@ -35,9 +35,10 @@ def update_me(
     return UserResponse.from_user(user)
 
 
-def _out(db: Session, address: Address) -> AddressOut:
+def _out(db: Session, address: Address, checker: DeliveryChecker | None = None) -> AddressOut:
     out = AddressOut.model_validate(address)
-    out.serviceable = is_pin_serviceable(db, address.pin_code) is not None
+    out.delivery = (checker or DeliveryChecker(db)).check(address.latitude, address.longitude)
+    out.serviceable = out.delivery.serviceable
     return out
 
 
@@ -61,7 +62,8 @@ def list_addresses(
         .where(Address.user_id == user.id)
         .order_by(Address.is_default.desc(), Address.created_at.desc())
     )
-    return [_out(db, row) for row in rows]
+    checker = DeliveryChecker(db)
+    return [_out(db, row, checker) for row in rows]
 
 
 @router.post(

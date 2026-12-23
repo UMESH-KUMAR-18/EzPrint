@@ -3,8 +3,10 @@
 The catalogue mirrors what the shop can physically produce with its equipment:
 
 * B&W laser printer   → document / project printing
-* Colour printer      → colour & mixed documents, photos, ID photos, polaroids
-* Lamination machine  → Print & Laminate, laminated photos, laminated project covers
+* Colour printer      → colour & mixed documents, photos, ID photos, polaroids,
+                        stickers & labels (on sticker paper / pre-cut label sheets), menus, QR cards
+* Lamination machine  → Print & Laminate, laminated photos, project covers, menus, QR cards,
+                        waterproof stickers
 * Spiral binder       → spiral-bound documents and project/thesis binding
 
 Rates are stored in rupees inside ``Service.pricing`` so admins can edit them, while every
@@ -25,7 +27,7 @@ from typing import Any, Callable
 
 
 def _choice(key: str, label: str, choices: list[tuple[str, str, str | None]], default: str,
-            show_if: dict[str, str] | None = None):
+            show_if: dict[str, str] | None = None, chip: str | None = None):
     option: dict[str, Any] = {
         "key": key,
         "label": label,
@@ -35,6 +37,9 @@ def _choice(key: str, label: str, choices: list[tuple[str, str, str | None]], de
     }
     if show_if:
         option["show_if"] = show_if
+    if chip:
+        # How the choice reads on order chips, e.g. "{} background" -> "White background".
+        option["chip"] = chip
     return option
 
 
@@ -62,7 +67,7 @@ _COLOUR_MODE = _choice(
     "color",
     "Print colour",
     [("bw", "B&W", "Crisp text"), ("color", "Colour", "Every page"),
-     ("mixed", "Mixed", "Some pages")],
+     ("mixed", "Mixed", "Selected")],
     "bw",
 )
 _COLOUR_PAGES = _stepper(
@@ -75,6 +80,15 @@ _SIDES = _choice(
 )
 _DELIVERY = {"delivery_fee": 29, "free_delivery_above": 199}
 
+# Home-screen grouping: everyday prints for students & individuals, and prints for shops.
+CATEGORIES = ("everyday", "business")
+
+# Every definition may also carry customer-facing copy for the order screen:
+#   category       – "everyday" | "business" (home-screen section)
+#   upload_hint    – one line under the upload button
+#   notes_hint     – placeholder for the "Instructions for the printer" box
+#   upload_prefers – "pdf" | "image": which picker is the big button when both are accepted
+
 SERVICE_DEFINITIONS: list[dict[str, Any]] = [
     {
         "slug": "document-printing",
@@ -84,6 +98,9 @@ SERVICE_DEFINITIONS: list[dict[str, Any]] = [
         "badge": "Most popular",
         "max_files": 10,
         "sort_order": 1,
+        "category": "everyday",
+        "upload_hint": "From Files, WhatsApp or Google Drive · up to 50 MB",
+        "notes_hint": "e.g. Colour on pages 1, 5 and 9",
         "options": [
             _COLOUR_MODE,
             _COLOUR_PAGES,
@@ -112,11 +129,15 @@ SERVICE_DEFINITIONS: list[dict[str, Any]] = [
         "badge": "For students",
         "max_files": 3,
         "sort_order": 2,
+        "category": "everyday",
+        "upload_hint": "Your final PDF · cover page first · up to 50 MB",
+        "notes_hint": "e.g. Colour on pages 1–3, binding on the left edge",
         "options": [
             _COLOUR_MODE,
             _COLOUR_PAGES,
             _SIDES,
-            _choice("back_cover", "Back cover", [("black", "Black", None), ("blue", "Blue", None)], "black"),
+            _choice("back_cover", "Back cover", [("black", "Black", None), ("blue", "Blue", None)], "black",
+                    chip="{} back cover"),
             _choice("cover_lamination", "Front cover",
                     [("none", "Clear sheet", "Included"), ("laminated", "Laminated", "Spill-proof")], "none"),
             _stepper("copies", "Copies", 1, 1, 10, unit="copy"),
@@ -138,6 +159,9 @@ SERVICE_DEFINITIONS: list[dict[str, Any]] = [
         "badge": None,
         "max_files": 30,
         "sort_order": 3,
+        "category": "everyday",
+        "upload_hint": "Up to 30 photos · JPG, PNG or HEIC",
+        "notes_hint": "e.g. Crop photo 3 to fit, no borders",
         "options": [
             _choice("size", "Print size",
                     [("4x6", "4×6 in", "Postcard"), ("5x7", "5×7 in", "Frame-ready"), ("A4", "A4", "Poster")], "4x6"),
@@ -163,12 +187,16 @@ SERVICE_DEFINITIONS: list[dict[str, Any]] = [
         "badge": "Fast",
         "max_files": 1,
         "sort_order": 4,
+        "category": "everyday",
+        "upload_hint": "A clear, front-facing photo with even lighting",
+        "notes_hint": "e.g. Name and date under the photo",
         "options": [
             _choice("format", "Photo format",
                     [("passport", "Passport", "35×45mm · 8 pcs"), ("stamp", "Stamp", "20×25mm · 16 pcs"),
                      ("visa", "US Visa", "2×2in · 6 pcs")], "passport"),
             _choice("background", "Background",
-                    [("white", "White", None), ("blue", "Light blue", None), ("original", "As uploaded", None)], "white"),
+                    [("white", "White", None), ("blue", "Light blue", None), ("original", "Original", "As uploaded")],
+                    "white", chip="{} background"),
             _stepper("sets", "Sheets", 1, 1, 10, unit="sheet"),
         ],
         "pricing": {
@@ -184,9 +212,13 @@ SERVICE_DEFINITIONS: list[dict[str, Any]] = [
         "name": "Print & Laminate",
         "tagline": "Certificates, ID cards & marksheets, sealed to last",
         "upload_kind": "any",
-        "badge": "New",
+        "badge": None,
         "max_files": 10,
         "sort_order": 5,
+        "category": "everyday",
+        "upload_hint": "PDF, JPG or PNG · scans and phone photos work great",
+        "notes_hint": "e.g. Print the marksheet only, not page 2",
+        "upload_prefers": "pdf",
         "options": [
             _choice("size", "Size",
                     [("id", "ID card", "8.6×5.4 cm"), ("a5", "A5", "Half page"), ("a4", "A4", "Full page")], "a4"),
@@ -210,11 +242,15 @@ SERVICE_DEFINITIONS: list[dict[str, Any]] = [
         "badge": None,
         "max_files": 30,
         "sort_order": 6,
+        "category": "everyday",
+        "upload_hint": "Up to 30 photos · square-ish shots look best",
+        "notes_hint": "e.g. Write “Goa ’26” on the frame of photo 1",
         "options": [
             _choice("style", "Style",
                     [("classic", "Classic", "3.5×4.2 in"), ("mini", "Mini", "2.1×3.4 in"), ("square", "Square", "3.1×3.6 in")],
                     "classic"),
-            _choice("border", "Frame", [("white", "White", None), ("black", "Black", None)], "white"),
+            _choice("border", "Frame", [("white", "White", None), ("black", "Black", None)], "white",
+                    chip="{} frame"),
             _stepper("copies", "Copies of each", 1, 1, 10, unit="copy"),
         ],
         "pricing": {
@@ -224,11 +260,124 @@ SERVICE_DEFINITIONS: list[dict[str, Any]] = [
             **_DELIVERY,
         },
     },
+    {
+        "slug": "stickers",
+        "name": "Stickers",
+        "tagline": "Laptop, bottle & brand stickers, square-cut or as a full sheet",
+        "upload_kind": "any",
+        "badge": "New",
+        "max_files": 20,
+        "sort_order": 7,
+        "category": "everyday",
+        "upload_hint": "One design per file · PNG with a transparent background works best",
+        "notes_hint": "e.g. 10 of design 1, 5 of design 2",
+        "upload_prefers": "image",
+        "options": [
+            _choice("size", "Size",
+                    [("small", "Small", "2×2 in"), ("medium", "Medium", "3×3 in"), ("sheet", "Full sheet", "A4 uncut")],
+                    "small"),
+            _choice("finish", "Finish", [("glossy", "Glossy", "Shiny & vivid"), ("matte", "Matte", "No glare")], "glossy"),
+            _choice("waterproof", "Protection",
+                    [("none", "Standard", "Indoor use"), ("laminated", "Waterproof", "Laminated top")], "none"),
+            _stepper("copies", "Copies of each design", 1, 1, 100, unit="copy"),
+        ],
+        "pricing": {
+            "sticker_small": 8,
+            "sticker_medium": 12,
+            "sticker_sheet": 45,
+            "waterproof_piece": 4,
+            "waterproof_sheet": 30,
+            **_DELIVERY,
+        },
+    },
+    {
+        "slug": "menus",
+        "name": "Restaurant Menus",
+        "tagline": "Colour menus for cafés & restaurants, laminated to survive spills",
+        "upload_kind": "any",
+        "badge": "For business",
+        "max_files": 3,
+        "sort_order": 8,
+        "category": "business",
+        "upload_hint": "Your menu as a PDF (best) or photos of each page",
+        "notes_hint": "e.g. Page 1 on the front, page 2 on the back",
+        "upload_prefers": "pdf",
+        "options": [
+            _choice("size", "Menu size", [("a4", "A4", "Full page"), ("a5", "A5", "Half page")], "a4"),
+            _choice("sides", "Sides",
+                    [("single", "Single-sided", None), ("double", "Double-sided", "Front & back")], "double"),
+            _choice("finish", "Finish",
+                    [("laminated", "Laminated", "Spill-proof"), ("paper", "Paper", "No lamination")], "laminated"),
+            _stepper("copies", "Copies", 1, 1, 200, unit="copy"),
+        ],
+        "pricing": {
+            "print_a4": 10,
+            "print_a5": 6,
+            "laminate_a4": 30,
+            "laminate_a5": 20,
+            **_DELIVERY,
+        },
+    },
+    {
+        "slug": "labels",
+        "name": "Labels",
+        "tagline": "Product, jar & name labels on pre-cut A4 sticker sheets",
+        "upload_kind": "any",
+        "badge": None,
+        "max_files": 5,
+        "sort_order": 9,
+        "category": "business",
+        "upload_hint": "One label design per file · we repeat it to fill the sheet",
+        "notes_hint": "e.g. Leave the bottom row blank",
+        "upload_prefers": "image",
+        "options": [
+            _choice("layout", "Label size",
+                    [("65", "65 per sheet", "38×21 mm"), ("24", "24 per sheet", "64×34 mm"),
+                     ("12", "12 per sheet", "99×42 mm"), ("1", "Full sheet", "A4")], "24"),
+            _choice("color", "Print colour", [("color", "Colour", None), ("bw", "B&W", None)], "color"),
+            _stepper("sheets", "Sheets of each design", 1, 1, 100, unit="sheet"),
+        ],
+        "pricing": {
+            "sheet_color": 30,
+            "sheet_bw": 15,
+            **_DELIVERY,
+        },
+    },
+    {
+        "slug": "qr-cards",
+        "name": "QR Code Cards",
+        "tagline": "Laminated scan-to-pay & menu QR cards for counters and tables",
+        "upload_kind": "any",
+        "badge": None,
+        "max_files": 5,
+        "sort_order": 10,
+        "category": "business",
+        "upload_hint": "A screenshot of your UPI or menu QR, or your ready design",
+        "notes_hint": "e.g. Shop name “Chai Point” and “Scan to pay” under the QR",
+        "upload_prefers": "image",
+        "options": [
+            _choice("size", "Card size",
+                    [("a6", "Table card", "A6"), ("a5", "Counter card", "A5"), ("a4", "Wall poster", "A4")], "a6"),
+            _choice("design", "Design",
+                    [("as_is", "Print as uploaded", None), ("framed", "Add a scan frame", "With your shop name")],
+                    "as_is"),
+            _stepper("copies", "Copies of each", 1, 1, 50, unit="copy"),
+        ],
+        "pricing": {
+            "card_a6": 25,
+            "card_a5": 35,
+            "card_a4": 50,
+            "frame_per_design": 20,
+            **_DELIVERY,
+        },
+    },
 ]
 
 DEFINITIONS_BY_SLUG = {d["slug"]: d for d in SERVICE_DEFINITIONS}
 
 _LAMINATION_SIZE_LABEL = {"id": "ID card", "a5": "A5", "a4": "A4"}
+_STICKER_SIZE_LABEL = {"small": "2×2 in", "medium": "3×3 in"}
+_QR_SIZE_LABEL = {"a6": "A6 table card", "a5": "A5 counter card", "a4": "A4 wall poster"}
 
 
 class QuoteError(ValueError):
@@ -409,6 +558,63 @@ def compute_quote(
         rate = _paise(rates[p["style"]])
         lines.append({"label": f"{count} × {p['style'].title()} polaroids", "amount": rate * count})
         summary = f"{count} polaroids"
+    elif slug == "stickers":
+        designs = sum(max(1, f.page_count) for f in files)
+        count = designs * p["copies"]
+        finish = "Matte" if p["finish"] == "matte" else "Glossy"
+        waterproof = p["waterproof"] == "laminated"
+        if p["size"] == "sheet":
+            lines.append({"label": f"{_plural(count, 'A4 sticker sheet')} · {finish}",
+                          "amount": _paise(rates["sticker_sheet"]) * count})
+            if waterproof:
+                lines.append({"label": f"Waterproof lamination × {count}",
+                              "amount": _paise(rates["waterproof_sheet"]) * count})
+            summary = _plural(count, "sticker sheet")
+        else:
+            size = _STICKER_SIZE_LABEL[p["size"]]
+            lines.append({"label": f"{count} × {size} stickers · {finish}",
+                          "amount": _paise(rates[f"sticker_{p['size']}"]) * count})
+            if waterproof:
+                lines.append({"label": f"Waterproof lamination × {count}",
+                              "amount": _paise(rates["waterproof_piece"]) * count})
+            summary = _plural(count, "sticker")
+    elif slug == "menus":
+        size = p["size"]
+        double = p["sides"] == "double"
+        copies = p["copies"]
+        pages = sum(max(1, f.page_count) for f in files)
+        sheets = sum(math.ceil(max(1, f.page_count) / 2) if double else max(1, f.page_count)
+                     for f in files)
+        lines.append({
+            "label": f"{_plural(pages, f'{size.upper()} colour page')} × {_plural(copies, 'copy', 'copies')}",
+            "amount": _paise(rates[f"print_{size}"]) * pages * copies,
+        })
+        if p["finish"] == "laminated":
+            lines.append({"label": f"Lamination × {_plural(sheets * copies, 'sheet')}",
+                          "amount": _paise(rates[f"laminate_{size}"]) * sheets * copies})
+        summary = f"{_plural(copies, 'menu')} · {_plural(sheets, 'sheet')} each"
+    elif slug == "labels":
+        designs = sum(max(1, f.page_count) for f in files)
+        count = designs * p["sheets"]
+        per_sheet = int(p["layout"])
+        colour = p["color"] == "color"
+        lines.append({
+            "label": f"{_plural(count, 'label sheet')} · {'Colour' if colour else 'B&W'}",
+            "amount": _paise(rates["sheet_color" if colour else "sheet_bw"]) * count,
+        })
+        summary = (_plural(count, "full-sheet label") if per_sheet == 1
+                   else f"{_plural(count, 'sheet')} · {count * per_sheet} labels")
+    elif slug == "qr-cards":
+        designs = sum(max(1, f.page_count) for f in files)
+        count = designs * p["copies"]
+        lines.append({
+            "label": f"{count} × {_QR_SIZE_LABEL[p['size']]} · laminated",
+            "amount": _paise(rates[f"card_{p['size']}"]) * count,
+        })
+        if p["design"] == "framed":
+            lines.append({"label": f"Scan frame design × {designs}",
+                          "amount": _paise(rates["frame_per_design"]) * designs})
+        summary = _plural(count, "QR card")
     else:  # pragma: no cover - guarded by normalize_preferences
         raise QuoteError("Unknown service.")
 
@@ -467,8 +673,99 @@ def rate_card(slug: str, pricing: dict[str, Any] | None) -> list[dict[str, str]]
             ("Mini", L(r["mini"])),
             ("Square", L(r["square"])),
         ],
+        "stickers": lambda: [
+            ("Small 2×2 in", f"{L(r['sticker_small'])} each"),
+            ("Medium 3×3 in", f"{L(r['sticker_medium'])} each"),
+            ("Full A4 sheet", L(r["sticker_sheet"])),
+            ("Waterproof", f"+{L(r['waterproof_piece'])} each"),
+        ],
+        "menus": lambda: [
+            ("A4 colour", f"{L(r['print_a4'])}/page"),
+            ("A5 colour", f"{L(r['print_a5'])}/page"),
+            ("A4 lamination", f"{L(r['laminate_a4'])}/sheet"),
+            ("A5 lamination", f"{L(r['laminate_a5'])}/sheet"),
+        ],
+        "labels": lambda: [
+            ("Colour sheet", L(r["sheet_color"])),
+            ("B&W sheet", L(r["sheet_bw"])),
+        ],
+        "qr-cards": lambda: [
+            ("Table card", L(r["card_a6"])),
+            ("Counter card", L(r["card_a5"])),
+            ("Wall poster", L(r["card_a4"])),
+            ("Scan frame", f"+{L(r['frame_per_design'])}/design"),
+        ],
     }
     items = [{"label": label, "value": value} for label, value in cards.get(slug, list)()]
     if r.get("free_delivery_above"):
         items.append({"label": "Delivery", "value": f"{L(r['delivery_fee'])} · free above {L(r['free_delivery_above'])}"})
     return items
+
+
+def starting_price(slug: str, pricing: dict[str, Any] | None) -> tuple[str, str] | None:
+    """The cheapest single item a customer can actually order, e.g. ("₹2", "per page").
+
+    Shown as "from ₹2" on the home grid, so it must be the true minimum for the service
+    (before delivery), computed from the live, admin-edited rates.
+    """
+    r = merged_rates(slug, pricing)
+    L = _rupee_label
+    table: dict[str, Callable[[], tuple[float, str]]] = {
+        "document-printing": lambda: (min(r["bw_per_page"], r["color_per_page"]), "per page"),
+        "project-binding": lambda: (r["binding_per_set"] + min(r["bw_per_page"], r["color_per_page"]),
+                                    "per bound copy"),
+        "photo-printing": lambda: (min(r["size_4x6"], r["size_5x7"], r["size_a4"]), "per print"),
+        "id-photos": lambda: (min(r["passport_set"], r["stamp_set"], r["visa_set"]), "per sheet"),
+        "lamination": lambda: (min(r["laminate_id"], r["laminate_a5"], r["laminate_a4"])
+                               + min(r["print_bw"], r["print_color"]), "per piece"),
+        "polaroids": lambda: (min(r["classic"], r["mini"], r["square"]), "each"),
+        "stickers": lambda: (min(r["sticker_small"], r["sticker_medium"]), "each"),
+        "menus": lambda: (min(r["print_a4"], r["print_a5"]), "per page"),
+        "labels": lambda: (min(r["sheet_color"], r["sheet_bw"]), "per sheet"),
+        "qr-cards": lambda: (min(r["card_a6"], r["card_a5"], r["card_a4"]), "per card"),
+    }
+    entry = table.get(slug)
+    if not entry:
+        return None
+    value, unit = entry()
+    return L(value), unit
+
+
+def describe_preferences(slug: str, preferences: dict[str, Any] | None) -> list[str]:
+    """Customer-readable chips for chosen options, e.g. ["Colour", "Double-sided", "2 copies"].
+
+    Trivial defaults that say nothing ("None", "1 pages per side") are left out.
+    """
+    definition = DEFINITIONS_BY_SLUG.get(slug)
+    if not definition or not preferences:
+        return []
+    out: list[str] = []
+    for option in definition["options"]:
+        key = option["key"]
+        if key not in preferences:
+            continue
+        value = preferences[key]
+        if option["type"] == "choice":
+            choice = next((c for c in option["choices"] if c["value"] == str(value)), None)
+            if not choice or choice["label"].lower() == "none":
+                continue
+            label = choice["label"]
+            if label.isdigit():
+                if label == "1":
+                    continue
+                label = f"{label} {option['label'].lower()}"
+            elif option.get("chip"):
+                label = option["chip"].format(label)
+                label = label[0].upper() + label[1:]
+            out.append(label)
+        else:
+            try:
+                n = int(value)
+            except (TypeError, ValueError):
+                continue
+            text = option["label"].lower()
+            unit = option.get("unit")
+            if n == 1 and unit:
+                text = text.replace("copies" if unit == "copy" else f"{unit}s", unit, 1)
+            out.append(f"{n} {text}")
+    return out

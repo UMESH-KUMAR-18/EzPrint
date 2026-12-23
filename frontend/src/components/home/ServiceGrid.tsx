@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import { ArrowRight, Upload } from 'lucide-react-native';
-import { StyleSheet, Text, View } from 'react-native';
+import { Store, Upload } from 'lucide-react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { PressableScale } from '@/components/ui/PressableScale';
@@ -13,109 +13,185 @@ function open(service: Service) {
   router.push({ pathname: '/service/[slug]', params: { slug: service.slug } });
 }
 
+/**
+ * "from ₹2 per page": the server computes the true cheapest orderable item from live rates.
+ * Older servers without it fall back to the first rate-card line, shown exactly as written.
+ */
+function priceText(service: Service): string {
+  if (service.price_from) return `from ${service.price_from}${service.price_unit ? ` ${service.price_unit}` : ''}`;
+  const rate = service.rate_card[0];
+  return rate ? `${rate.label} · ${rate.value}` : '';
+}
+
 function Badge({ label }: { label: string }) {
   return (
     <View style={styles.badge}>
-      <Text style={styles.badgeText}>{label.toUpperCase()}</Text>
+      <Text style={styles.badgeText} numberOfLines={1}>
+        {label.charAt(0).toUpperCase() + label.slice(1).toLowerCase()}
+      </Text>
     </View>
   );
 }
 
-export function ServiceGrid({ services, loading }: { services: Service[]; loading: boolean }) {
-  if (loading) {
-    return (
-      <View style={styles.grid}>
-        <Skeleton height={124} radius={Radii.lg} />
-        <View style={styles.row}>
-          {[0, 1].map((i) => (
-            <Skeleton key={i} height={140} radius={Radii.lg} style={styles.half} />
-          ))}
-        </View>
-        <View style={styles.row}>
-          {[0, 1].map((i) => (
-            <Skeleton key={i} height={140} radius={Radii.lg} style={styles.half} />
-          ))}
-        </View>
-      </View>
-    );
-  }
-
-  const [featured, ...rest] = services;
-  if (!featured) return null;
-  const fv = visualFor(featured.slug);
-  const FeaturedIcon = fv.icon;
-  const rows: Service[][] = [];
-  for (let i = 0; i < rest.length; i += 2) rows.push(rest.slice(i, i + 2));
-
+/** The most-ordered service gets the big card, with its two headline rates and the upload cue. */
+function Featured({ service }: { service: Service }) {
+  const v = visualFor(service.slug);
+  const Icon = v.icon;
+  const rates = service.rate_card.slice(0, 2);
   return (
-    <View style={styles.grid}>
-      <Animated.View entering={FadeInDown.delay(0).springify()}>
-        <PressableScale
-          accessibilityLabel={`${featured.name}. ${featured.tagline}`}
-          onPress={() => open(featured)}
-          style={[styles.featured, { backgroundColor: fv.tint }]}>
-          <View style={styles.featuredText}>
-            {featured.badge ? <Badge label={featured.badge} /> : null}
-            <Text style={styles.featuredTitle}>{featured.name}</Text>
-            <Text style={styles.tagline}>{featured.tagline}</Text>
-            {featured.upload_kind === 'pdf' ? (
-              <View style={styles.uploadChip}>
-                <Upload size={14} color={Palette.ctaText} strokeWidth={2.8} />
-                <Text style={styles.uploadChipText}>Upload PDF</Text>
-              </View>
-            ) : null}
-          </View>
-          <View style={[styles.featuredIcon, { backgroundColor: Palette.surface }]}>
-            <FeaturedIcon size={40} color={fv.ink} strokeWidth={1.8} />
-          </View>
-        </PressableScale>
-      </Animated.View>
+    <Animated.View entering={FadeInDown.springify()}>
+      <PressableScale
+        accessibilityLabel={`${service.name}. ${service.tagline}. ${priceText(service)}`}
+        onPress={() => open(service)}
+        style={[styles.featured, { backgroundColor: v.tint }]}>
+        <View style={styles.featuredText}>
+          {service.badge ? <Badge label={service.badge} /> : null}
+          <Text style={styles.featuredTitle}>{service.name}</Text>
+          <Text style={styles.featuredTagline}>{service.tagline}</Text>
+          {rates.length ? (
+            <View style={styles.rates}>
+              {rates.map((r) => (
+                <View key={r.label}>
+                  <Text style={styles.rateLabel}>{r.label}</Text>
+                  <Text style={[styles.rateValue, Typography.tabularNums]}>{r.value}</Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
+          {service.upload_kind === 'pdf' ? (
+            <View style={styles.uploadChip}>
+              <Upload size={14} color={Palette.ctaText} strokeWidth={2.8} />
+              <Text style={styles.uploadChipText}>Upload PDF</Text>
+            </View>
+          ) : null}
+        </View>
+        <View style={styles.featuredIcon}>
+          <Icon size={40} color={v.ink} strokeWidth={1.8} />
+        </View>
+      </PressableScale>
+    </Animated.View>
+  );
+}
+
+/** Compact category tile: icon, name, "from ₹X". Sized so three fit across a 360dp phone. */
+function Tile({ service, index }: { service: Service; index: number }) {
+  const v = visualFor(service.slug);
+  const Icon = v.icon;
+  return (
+    <Animated.View entering={FadeInDown.delay((index + 1) * (Motion.staggerMs / 2)).springify()} style={styles.cell}>
+      <PressableScale
+        accessibilityLabel={`${service.name}. ${service.tagline}. ${priceText(service)}`}
+        onPress={() => open(service)}
+        style={styles.tile}>
+        <View style={[styles.tileIcon, { backgroundColor: v.tint }]}>
+          <Icon size={22} color={v.ink} strokeWidth={2} />
+        </View>
+        <Text style={styles.tileTitle} numberOfLines={3}>
+          {service.name}
+        </Text>
+        {service.price_from ? (
+          <Text style={styles.from} numberOfLines={1}>
+            from <Text style={[styles.fromValue, Typography.tabularNums]}>{service.price_from}</Text>
+          </Text>
+        ) : service.rate_card[0] ? (
+          <Text style={[styles.fromValue, Typography.tabularNums]} numberOfLines={1}>
+            {service.rate_card[0].value}
+          </Text>
+        ) : null}
+      </PressableScale>
+    </Animated.View>
+  );
+}
+
+function TileRows({ items, columns, offset }: { items: Service[]; columns: number; offset: number }) {
+  const rows: Service[][] = [];
+  for (let i = 0; i < items.length; i += columns) rows.push(items.slice(i, i + columns));
+  return (
+    <View style={styles.rows}>
       {rows.map((row, r) => (
         <View key={r} style={styles.row}>
-          {row.map((service, c) => {
-            const v = visualFor(service.slug);
-            const Icon = v.icon;
-            return (
-              <Animated.View
-                key={service.slug}
-                entering={FadeInDown.delay((r * 2 + c + 1) * Motion.staggerMs).springify()}
-                style={styles.half}>
-                <PressableScale
-                  accessibilityLabel={`${service.name}. ${service.tagline}`}
-                  onPress={() => open(service)}
-                  style={styles.tile}>
-                  <View style={styles.tileTop}>
-                    <View style={[styles.tileIcon, { backgroundColor: v.tint }]}>
-                      <Icon size={26} color={v.ink} strokeWidth={2} />
-                    </View>
-                    {service.badge ? <Badge label={service.badge} /> : null}
-                  </View>
-                  <View>
-                    <Text style={styles.tileTitle} numberOfLines={2}>
-                      {service.name}
-                    </Text>
-                    <View style={styles.tileFoot}>
-                      <Text style={styles.tileTagline} numberOfLines={1}>
-                        {service.upload_kind === 'none' ? 'Doorstep pickup' : service.tagline}
-                      </Text>
-                      <ArrowRight size={14} color={Palette.textMuted} strokeWidth={2.4} />
-                    </View>
-                  </View>
-                </PressableScale>
-              </Animated.View>
-            );
-          })}
-          {row.length === 1 ? <View style={styles.half} /> : null}
+          {row.map((service, c) => (
+            <Tile key={service.slug} service={service} index={offset + r * columns + c} />
+          ))}
+          {/* Empty cells keep a short last row aligned to the grid. */}
+          {Array.from({ length: columns - row.length }, (_, i) => (
+            <View key={`gap-${i}`} style={styles.cell} />
+          ))}
         </View>
       ))}
     </View>
   );
 }
 
+const GROUPS = [
+  { key: 'everyday', title: 'Everyday prints', text: null },
+  { key: 'business', title: 'For shops & restaurants', text: 'Menus, QR cards and labels for your counter, with the same 24-hour delivery.' },
+] as const;
+
+export function ServiceGrid({ services, loading }: { services: Service[]; loading: boolean }) {
+  const { width } = useWindowDimensions();
+  const columns = width >= 600 ? 4 : 3;
+
+  if (loading) {
+    return (
+      <View style={styles.grid}>
+        <Skeleton height={148} radius={Radii.lg} />
+        {[0, 1].map((r) => (
+          <View key={r} style={styles.row}>
+            {Array.from({ length: columns }, (_, i) => (
+              <Skeleton key={i} height={124} radius={Radii.lg} style={styles.cell} />
+            ))}
+          </View>
+        ))}
+      </View>
+    );
+  }
+
+  const [featured, ...rest] = services;
+  if (!featured) return null;
+  const groups = GROUPS.map((g) => ({
+    ...g,
+    items: rest.filter((s) => (s.category ?? 'everyday') === g.key),
+  })).filter((g) => g.items.length > 0);
+  // Section heads only earn their space when there is more than one section.
+  const showHeads = groups.length > 1;
+  // Index of each group's first tile, so the entrance stagger runs on across sections.
+  const starts = groups.map((_, i) => groups.slice(0, i).reduce((n, g) => n + g.items.length, 0));
+
+  return (
+    <View style={styles.grid}>
+      <Featured service={featured} />
+      {groups.map((g, gi) => {
+        const start = starts[gi];
+        return (
+          <View key={g.key} style={styles.group}>
+            {showHeads ? (
+              <View style={styles.groupHead}>
+                <View style={styles.groupTitleRow}>
+                  {g.key === 'business' ? <Store size={16} color={Palette.textSecondary} strokeWidth={2.4} /> : null}
+                  <Text style={styles.groupTitle}>{g.title}</Text>
+                </View>
+                {g.text ? <Text style={styles.groupText}>{g.text}</Text> : null}
+              </View>
+            ) : null}
+            <TileRows items={g.items} columns={columns} offset={start} />
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  grid: { gap: Space.md },
+  grid: { gap: Space.lg },
+  group: { gap: Space.md },
+  groupHead: { gap: Space.xxs, marginTop: Space.xs },
+  groupTitleRow: { flexDirection: 'row', alignItems: 'center', gap: Space.xs },
+  groupTitle: { ...Typography.cardTitle, color: Palette.textSecondary },
+  groupText: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textMuted },
+  rows: { gap: Space.md },
   row: { flexDirection: 'row', gap: Space.md },
-  half: { flex: 1 },
+  cell: { flex: 1 },
   featured: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -128,14 +204,19 @@ const styles = StyleSheet.create({
   },
   featuredText: { flex: 1, gap: Space.xs },
   featuredTitle: { ...Typography.title, color: Palette.primary },
-  tagline: { ...Typography.caption, color: Palette.textSecondary, fontFamily: Fonts.medium },
+  featuredTagline: { ...Typography.caption, color: Palette.textSecondary, fontFamily: Fonts.medium },
+  rates: { flexDirection: 'row', gap: Space.lg, marginTop: Space.xs },
+  rateLabel: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textMuted },
+  rateValue: { ...Typography.cardTitle, fontFamily: Fonts.extrabold, color: Palette.textPrimary },
   featuredIcon: {
     width: 76,
     height: 76,
     borderRadius: Radii.xl,
+    backgroundColor: Palette.surface,
     alignItems: 'center',
     justifyContent: 'center',
     transform: [{ rotate: '-6deg' }],
+    ...Elevation.card,
   },
   uploadChip: {
     marginTop: Space.sm,
@@ -150,30 +231,25 @@ const styles = StyleSheet.create({
   },
   uploadChipText: { ...Typography.micro, color: Palette.ctaText },
   tile: {
+    flex: 1,
+    minHeight: 124,
     borderRadius: Radii.lg,
-    padding: Space.lg,
-    minHeight: 136,
-    justifyContent: 'space-between',
+    padding: Space.md,
+    gap: Space.sm,
     backgroundColor: Palette.surface,
     ...Elevation.card,
   },
-  tileTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  tileIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: Radii.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tileTitle: { ...Typography.cardTitle, color: Palette.textPrimary, marginTop: Space.md },
-  tileFoot: { flexDirection: 'row', alignItems: 'center', gap: Space.xs, marginTop: Space.xxs },
-  tileTagline: { ...Typography.caption, color: Palette.textSecondary, fontFamily: Fonts.medium, flex: 1 },
+  tileIcon: { width: 44, height: 44, borderRadius: Radii.md, alignItems: 'center', justifyContent: 'center' },
+  // flexGrow pushes the price to the bottom so prices line up across a row.
+  tileTitle: { ...Typography.label, fontFamily: Fonts.bold, color: Palette.textPrimary, flexGrow: 1 },
+  from: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textMuted },
+  fromValue: { ...Typography.label, fontFamily: Fonts.extrabold, color: Palette.textPrimary },
   badge: {
     alignSelf: 'flex-start',
-    backgroundColor: Palette.ctaSoft,
+    backgroundColor: Palette.surface,
     paddingHorizontal: Space.sm,
     paddingVertical: Space.xxs,
     borderRadius: Radii.pill,
   },
-  badgeText: { ...Typography.micro, color: Palette.cta, letterSpacing: 0.8 },
+  badgeText: { ...Typography.micro, color: Palette.primary, letterSpacing: 0.2 },
 });

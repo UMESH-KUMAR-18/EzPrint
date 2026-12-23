@@ -10,6 +10,7 @@ from app.core.config import settings
 from app.core.db_setting import get_db
 from app.core.deps import get_optional_user
 from app.core.storage import public_url
+from app.core.zones import get_delivery_settings
 from app.models.catalog import Banner, Service
 from app.models.user import User, utc_now
 from app.schemas.commerce import AppConfigOut, BannerOut, QuoteOut, QuoteRequest, ServiceOut
@@ -18,13 +19,20 @@ router = APIRouter(tags=["Storefront"])
 
 
 @router.get("/app-config", response_model=AppConfigOut, summary="Public app settings (support contacts, limits)")
-def app_config() -> AppConfigOut:
+def app_config(db: Session = Depends(get_db)) -> AppConfigOut:
+    shop = get_delivery_settings(db)
+    db.commit()
     return AppConfigOut(
         brand_name=settings.MERCHANT_NAME,
         support_email=settings.SUPPORT_EMAIL.strip() or None,
         support_phone=settings.SUPPORT_PHONE.strip() or None,
         support_hours=settings.SUPPORT_HOURS.strip() or None,
         max_upload_mb=settings.MAX_UPLOAD_MB,
+        map_center=(
+            {"latitude": shop.shop_lat, "longitude": shop.shop_lng}
+            if shop.shop_lat is not None and shop.shop_lng is not None
+            else None
+        ),
     )
 
 

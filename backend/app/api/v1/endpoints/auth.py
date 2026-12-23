@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from google.auth.exceptions import GoogleAuthError
 from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2 import id_token
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -25,16 +25,22 @@ from app.core.auth import (
 )
 from app.core.config import settings
 from app.core.db_setting import get_db
-from app.models.user import EmailVerification, RefreshToken, User, utc_now
+from app.core.deps import get_current_user
+from app.models.user import AccountCode, EmailVerification, RefreshToken, User, utc_now
 from app.schemas.auth import (
     AuthResponse,
+    ChangeCodeRequest,
+    ChangePasswordRequest,
     CredentialsRequest,
     EmailStatusRequest,
     EmailStatusResponse,
+    ForgotPasswordRequest,
     GoogleAuthRequest,
     MessageResponse,
     RefreshRequest,
     RegisterRequest,
+    ResetCodeRequest,
+    ResetPasswordRequest,
     UserResponse,
     VerifyEmailRequest,
 )
@@ -44,6 +50,7 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 RESEND_COOLDOWN_SECONDS = 60
 MAX_EMAILS_PER_HOUR = 5
 MAX_VERIFICATION_ATTEMPTS = 5
+MAX_PASSWORD_FAILURES = 5
 
 
 def _as_utc(value: datetime) -> datetime:
@@ -66,7 +73,28 @@ def _auth_response(db: Session, user: User) -> AuthResponse:
     )
 
 
-def _send_verification_email(email: str, code: str) -> None:
+def _email_html(title: str, intro: str, code: str | None = None, outro: str = "") -> str:
+    """A small, branded, inline-styled email that renders well in Gmail and Outlook."""
+    code_block = (
+        '<div style="margin:24px 0;padding:18px 0;border-radius:14px;background:#EEF2FF;'
+        'text-align:center;font-size:32px;font-weight:800;letter-spacing:10px;color:#1E1B4B">'
+        f"{code}</div>"
+        if code
+        else ""
+    )
+    return (
+        '<div style="background:#F4F6FB;padding:32px 16px;font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif">'
+        '<div style="max-width:440px;margin:0 auto;background:#FFFFFF;border:1px solid #DCE3F5;border-radius:18px;padding:28px">'
+        '<div style="font-size:20px;font-weight:800;color:#3730A3;margin-bottom:20px">EzPrint</div>'
+        f'<div style="font-size:20px;font-weight:700;color:#1E1B4B;margin-bottom:8px">{title}</div>'
+        f'<div style="font-size:15px;line-height:22px;color:#475569">{intro}</div>'
+        f"{code_block}"
+        f'<div style="font-size:13px;line-height:20px;color:#64748B">{outro}</div>'
+        "</div></div>"
+    )
+
+
+def _send_email(email: str, subject: str, html: str, failure_detail: str) -> None:
     if not settings.RESEND_API_KEY:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -79,16 +107,7 @@ def _send_verification_email(email: str, code: str) -> None:
                 "Authorization": f"Bearer {settings.RESEND_API_KEY}",
                 "Content-Type": "application/json",
             },
-            json={
-                "from": settings.EMAIL_FROM,
-                "to": [email],
-                "subject": "Your EzPrint verification code",
-                "html": (
-                    "<p>Use this code to verify your EzPrint account:</p>"
-                    f"<p style=\"font-size:28px;font-weight:bold;letter-spacing:8px\">{code}</p>"
-                    f"<p>This code expires in {settings.OTP_EXPIRE_MINUTES} minutes.</p>"
-                ),
-            },
+            json={"from": settings.EMAIL_FROM, "to": [email], "subject": subject, "html": html},
             timeout=10,
         )
         response.raise_for_status()
@@ -100,10 +119,21 @@ def _send_verification_email(email: str, code: str) -> None:
             except ValueError:
                 reason = f"HTTP {exc.response.status_code}"
         logger.warning("Resend email delivery failed (%s).", reason)
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="We couldn't send your verification email. Please try again.",
-        ) from exc
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=failure_detail) from exc
+
+
+def _send_verification_email(email: str, code: str) -> None:
+    _send_email(
+        email,
+        "Your EzPrint verification code",
+        _email_html(
+            "Verify your email",
+            "Use this code to finish creating your EzPrint account:",
+            code,
+            f"This code expires in {settings.OTP_EXPIRE_MINUTES} minutes. If you didn't try to sign up, you can ignore this email.",
+        ),
+        "We couldn't send your verification email. Please try again.",
+    )
 
 
 @router.post(
@@ -359,3 +389,230 @@ def logout(payload: RefreshRequest, db: Session = Depends(get_db)) -> None:
         if record and not record.revoked_at:
             record.revoked_at = utc_now()
             db.commit()
+
+
+# ------------------------------------------------------------------ password reset & change
+# Codes for existing accounts live in ``account_codes`` (one row per email + purpose) with the
+# same limits as signup: 60 s resend cooldown, 5 emails an hour, 5 wrong guesses per code.
+
+PURPOSE_RESET = "reset"
+PURPOSE_CHANGE = "change"
+
+
+def _code_key(email: str, purpose: str) -> str:
+    # A reset code can never be replayed as a change code (or as a signup code).
+    return f"{purpose}:{email}"
+
+
+def _account_code_row(db: Session, email: str, purpose: str) -> AccountCode:
+    """The (email, purpose) row with its hourly window rolled over when due."""
+    now = utc_now()
+    row = db.get(AccountCode, (email, purpose))
+    if not row:
+        row = AccountCode(email=email, purpose=purpose, window_started_at=now, send_count=0, attempts=0, failures=0)
+        db.add(row)
+    elif now - _as_utc(row.window_started_at) >= timedelta(hours=1):
+        row.window_started_at = now
+        row.send_count = 0
+        row.failures = 0
+    return row
+
+
+def _issue_account_code(row: AccountCode) -> str:
+    now = utc_now()
+    if row.last_sent_at and (now - _as_utc(row.last_sent_at)).total_seconds() < RESEND_COOLDOWN_SECONDS:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Please wait a minute before requesting another code.",
+        )
+    if row.send_count >= MAX_EMAILS_PER_HOUR:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many codes requested. Try again in an hour.",
+        )
+    code = generate_verification_code()
+    row.code_hash = hash_verification_code(_code_key(row.email, row.purpose), code)
+    row.expires_at = now + timedelta(minutes=settings.OTP_EXPIRE_MINUTES)
+    row.last_sent_at = now
+    row.send_count += 1
+    row.attempts = 0
+    return code
+
+
+def _check_account_code(db: Session, email: str, purpose: str, code: str) -> AccountCode:
+    row = db.get(AccountCode, (email, purpose))
+    if not row or not row.code_hash or not row.expires_at or _as_utc(row.expires_at) <= utc_now():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="That code has expired. Request a new one to continue.",
+        )
+    if row.attempts >= MAX_VERIFICATION_ATTEMPTS:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many incorrect codes. Request a new code.",
+        )
+    if not codes_match(_code_key(email, purpose), code, row.code_hash):
+        row.attempts += 1
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="That code doesn't match. Check it and try again.",
+        )
+    return row
+
+
+def _set_password(db: Session, user: User, new_password: str, row: AccountCode) -> AuthResponse:
+    """Save the new password, sign every device out, and sign this one back in."""
+    user.password_hash = hash_password(new_password)
+    row.code_hash = None
+    row.expires_at = None
+    row.attempts = 0
+    row.failures = 0
+    db.execute(
+        update(RefreshToken)
+        .where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=utc_now())
+    )
+    result = _auth_response(db, user)
+    _notify_password_changed(user.email)
+    return result
+
+
+def _notify_password_changed(email: str) -> None:
+    """Best-effort security notice; the password is already saved, so a failed email is only logged."""
+    support = f" or contact us at {settings.SUPPORT_EMAIL}" if settings.SUPPORT_EMAIL else ""
+    try:
+        _send_email(
+            email,
+            "Your EzPrint password was changed",
+            _email_html(
+                "Your password was changed",
+                "The password for your EzPrint account was just changed, and other devices were signed out.",
+                None,
+                f"If this wasn't you, reset your password from the login screen right away{support}.",
+            ),
+            "notice",
+        )
+    except HTTPException:
+        logger.info("Password-changed notice was not sent.")
+
+
+def _code_sent() -> MessageResponse:
+    return MessageResponse(message="Code sent.", expires_in=settings.OTP_EXPIRE_MINUTES * 60)
+
+
+@router.post(
+    "/password/forgot",
+    response_model=MessageResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Email a code to reset a forgotten password",
+)
+def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)) -> MessageResponse:
+    # /email-status already says whether an email is registered, so a clear message here
+    # costs no privacy and saves the user from waiting for an email that will never come.
+    email = normalize_email(payload.email)
+    user = db.scalar(select(User).where(User.email == email))
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="There's no EzPrint account with this email. Check it, or create an account.",
+        )
+    row = _account_code_row(db, email, PURPOSE_RESET)
+    code = _issue_account_code(row)
+    _send_email(
+        email,
+        "Reset your EzPrint password",
+        _email_html(
+            "Reset your password",
+            "Use this code in the EzPrint app to choose a new password:",
+            code,
+            f"This code expires in {settings.OTP_EXPIRE_MINUTES} minutes. If you didn't ask to reset your password, you can ignore this email. Your password won't change.",
+        ),
+        "We couldn't send the reset email. Please try again.",
+    )
+    db.commit()
+    return _code_sent()
+
+
+@router.post("/password/verify-code", response_model=MessageResponse, summary="Check a reset code before choosing a new password")
+def verify_reset_code(payload: ResetCodeRequest, db: Session = Depends(get_db)) -> MessageResponse:
+    email = normalize_email(payload.email)
+    row = _check_account_code(db, email, PURPOSE_RESET, payload.code)
+    remaining = int((_as_utc(row.expires_at) - utc_now()).total_seconds()) if row.expires_at else 0
+    return MessageResponse(message="Code verified.", expires_in=max(remaining, 0))
+
+
+@router.post("/password/reset", response_model=AuthResponse, summary="Choose a new password with a reset code")
+def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db)) -> AuthResponse:
+    email = normalize_email(payload.email)
+    row = _check_account_code(db, email, PURPOSE_RESET, payload.code)
+    user = db.scalar(select(User).where(User.email == email))
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This account no longer exists.")
+    return _set_password(db, user, payload.new_password, row)
+
+
+def _check_current_password(db: Session, user: User, current_password: str | None) -> AccountCode:
+    """Verify the current password (if the account has one), counting wrong guesses."""
+    row = _account_code_row(db, user.email, PURPOSE_CHANGE)
+    if not user.password_hash:
+        return row  # Google-only account: setting a first password needs only the email code.
+    if row.failures >= MAX_PASSWORD_FAILURES:
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many wrong passwords. Try again in an hour, or log out and use “Forgot password”.",
+        )
+    if not current_password or not verify_password(current_password, user.password_hash):
+        row.failures += 1
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Your current password is incorrect.",
+        )
+    return row
+
+
+@router.post(
+    "/password/change-code",
+    response_model=MessageResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Signed in: check the current password and email a confirmation code",
+)
+def password_change_code(
+    payload: ChangeCodeRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> MessageResponse:
+    row = _check_current_password(db, user, payload.current_password)
+    code = _issue_account_code(row)
+    action = "change your password" if user.password_hash else "set a password for your account"
+    _send_email(
+        user.email,
+        "Confirm your EzPrint password change",
+        _email_html(
+            "Confirm it's you",
+            f"Use this code in the EzPrint app to {action}:",
+            code,
+            f"This code expires in {settings.OTP_EXPIRE_MINUTES} minutes. If you didn't ask for this, someone may know your password. Change it from the login screen.",
+        ),
+        "We couldn't send the confirmation email. Please try again.",
+    )
+    db.commit()
+    return _code_sent()
+
+
+@router.post("/password/change", response_model=AuthResponse, summary="Signed in: change (or set) the password")
+def change_password(
+    payload: ChangePasswordRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> AuthResponse:
+    _check_current_password(db, user, payload.current_password)
+    if user.password_hash and verify_password(payload.new_password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Choose a new password that's different from your current one.",
+        )
+    row = _check_account_code(db, user.email, PURPOSE_CHANGE, payload.code)
+    return _set_password(db, user, payload.new_password, row)

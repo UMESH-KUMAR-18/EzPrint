@@ -36,6 +36,8 @@ from app.models.catalog import Banner, Service
 from app.models.order import Address, Order, Upload
 from app.models.pincode import ServiceablePinCode
 from app.models.user import User, utc_now
+from app.models.zone import ServiceZone
+from app.core.zones import get_delivery_settings
 from app.schemas.auth import AuthResponse, CredentialsRequest, UserResponse
 from app.schemas.commerce import OrderOut, PresignResponse, ServiceOut
 
@@ -101,6 +103,9 @@ def stats(_: User = Depends(require_admin), db: Session = Depends(get_db)) -> di
             select(func.count()).where(ServiceablePinCode.is_active.is_(True))
         ),
         "total_pincodes": db.scalar(select(func.count()).select_from(ServiceablePinCode)),
+        "active_zones": db.scalar(select(func.count()).where(ServiceZone.is_active.is_(True))),
+        "total_zones": db.scalar(select(func.count()).select_from(ServiceZone)),
+        "deliveries_paused": get_delivery_settings(db).paused,
         "active_banners": db.scalar(select(func.count()).where(Banner.is_active.is_(True))),
         "users_total": db.scalar(select(func.count()).select_from(User)),
     }

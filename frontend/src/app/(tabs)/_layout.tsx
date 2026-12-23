@@ -1,5 +1,5 @@
 import { Tabs, type BottomTabBarProps } from 'expo-router/tabs';
-import { History, House, UserRound, type LucideIcon } from 'lucide-react-native';
+import { House, ReceiptText, UserRound, type LucideIcon } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -10,7 +10,7 @@ import { haptic } from '@/lib/haptics';
 
 const TABS: Record<string, { label: string; icon: LucideIcon }> = {
   index: { label: 'Home', icon: House },
-  history: { label: 'History', icon: History },
+  history: { label: 'Orders', icon: ReceiptText },
   profile: { label: 'Profile', icon: UserRound },
 };
 

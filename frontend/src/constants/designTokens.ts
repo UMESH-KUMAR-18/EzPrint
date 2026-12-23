@@ -71,6 +71,12 @@ export const Palette = {
   accentVioletSoft: '#EDE9FE',
   accentSlate: '#334155',
   accentSlateSoft: '#F1F5F9',
+  accentFuchsia: '#A21CAF',
+  accentFuchsiaSoft: '#FAE8FF',
+  accentRose: '#BE123C',
+  accentRoseSoft: '#FFE4E6',
+  accentCyan: '#0E7490',
+  accentCyanSoft: '#CFFAFE',
   googleBlue: '#4285F4',
   googleRed: '#EA4335',
   googleYellow: '#FBBC05',
@@ -118,7 +124,8 @@ export const Fonts = {
 /**
  * Type scale (mobile, 8pt rhythm). Headlines use tight leading (~1.15×) and negative tracking;
  * body copy uses ~1.45× leading for comfortable reading. Sentence case everywhere except `micro`.
- *   display 28 · heroTitle 24 · title 20 · sectionTitle 17 · cardTitle 15 · body 14 · label 13 · caption 12 · micro 11
+ *   display 28 · heroTitle 24 · title 20 · sectionTitle 17 · cardTitle 15 · body 15 · label 13 · caption 12 · micro 11
+ * Body is 15px (not 14) so paragraphs, bills and inputs read comfortably at arm's length.
  */
 export const Typography = {
   tabularNums: { fontVariant: ['tabular-nums'] } as TextStyle,
@@ -161,13 +168,13 @@ export const Typography = {
   } as TextStyle,
   body: {
     fontFamily: Fonts.medium,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 15,
+    lineHeight: 22,
   } as TextStyle,
   bodyStrong: {
     fontFamily: Fonts.semibold,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 15,
+    lineHeight: 22,
   } as TextStyle,
   label: {
     fontFamily: Fonts.semibold,
@@ -285,6 +292,8 @@ export const Motion = {
   bannerAutoplayMs: 4000,
   bannerResumeAfterMs: 6000,
   quoteDebounceMs: 250,
+  /** Stepper press-and-hold repeat interval. */
+  holdRepeatMs: 90,
   toastDurationMs: 2800,
   resendCooldownSeconds: 60,
 } as const;

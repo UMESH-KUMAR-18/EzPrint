@@ -18,9 +18,11 @@ from app.core.catalog import (
     QuoteError,
     QuoteFile,
     compute_quote,
+    describe_preferences,
     merged_rates,
     normalize_preferences,
     rate_card,
+    starting_price,
     upload_kinds_for,
 )
 from app.core.config import settings
@@ -52,6 +54,7 @@ def utc_iso() -> str:
 # ----------------------------------------------------------------------------- services
 def service_out(row: Service) -> ServiceOut:
     definition = DEFINITIONS_BY_SLUG[row.slug]
+    start = starting_price(row.slug, row.pricing)
     return ServiceOut(
         slug=row.slug,
         name=row.name,
@@ -63,6 +66,12 @@ def service_out(row: Service) -> ServiceOut:
         pricing=merged_rates(row.slug, row.pricing),
         rate_card=rate_card(row.slug, row.pricing),
         is_active=row.is_active,
+        category=definition.get("category", "everyday"),
+        upload_hint=definition.get("upload_hint"),
+        notes_hint=definition.get("notes_hint"),
+        upload_prefers=definition.get("upload_prefers"),
+        price_from=start[0] if start else None,
+        price_unit=start[1] if start else None,
     )
 
 
@@ -116,7 +125,8 @@ def build_quote(
         result = compute_quote(service.slug, service.pricing, clean, quote_files)
     except QuoteError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return QuoteOut(**result, preferences=clean)
+    return QuoteOut(**result, preferences=clean,
+                    preference_labels=describe_preferences(service.slug, clean))
 
 
 # ----------------------------------------------------------------------------- orders
@@ -171,6 +181,7 @@ def payment_info(order: Order) -> PaymentInfo:
 
 def order_out(order: Order) -> OrderOut:
     out = OrderOut.model_validate(order)
+    out.preference_labels = describe_preferences(order.service_slug, order.preferences)
     if order.payment_status in {"pending", "failed"} and order.status == "awaiting_payment":
         out.payment = payment_info(order)
     return out

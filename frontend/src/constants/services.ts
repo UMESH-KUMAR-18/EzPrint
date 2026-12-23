@@ -4,7 +4,11 @@ import {
   FileText,
   Image as ImageIcon,
   Layers,
+  QrCode,
   SquareUser,
+  Sticker,
+  Tags,
+  UtensilsCrossed,
   type LucideIcon,
 } from 'lucide-react-native';
 
@@ -24,6 +28,10 @@ export const SERVICE_VISUALS: Record<string, ServiceVisual> = {
   polaroids: { icon: Camera, ink: Palette.accentViolet, tint: Palette.accentVioletSoft },
   'project-binding': { icon: BookOpen, ink: Palette.accentSlate, tint: Palette.accentSlateSoft },
   lamination: { icon: Layers, ink: Palette.primaryBright, tint: Palette.primarySoft },
+  stickers: { icon: Sticker, ink: Palette.accentFuchsia, tint: Palette.accentFuchsiaSoft },
+  menus: { icon: UtensilsCrossed, ink: Palette.accentRose, tint: Palette.accentRoseSoft },
+  labels: { icon: Tags, ink: Palette.accentSlate, tint: Palette.accentSlateSoft },
+  'qr-cards': { icon: QrCode, ink: Palette.accentCyan, tint: Palette.accentCyanSoft },
 };
 
 export const FALLBACK_VISUAL: ServiceVisual = {

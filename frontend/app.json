@@ -41,7 +41,13 @@
           "cameraPermission": "EzPrint uses the camera so you can snap a photo to print."
         }
       ],
-      "expo-document-picker"
+      "expo-document-picker",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "EzPrint uses your location to pin your delivery address on the map."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

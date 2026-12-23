@@ -5,6 +5,7 @@
  *   email ──► password            (existing account with a password)
  *         ──► google              (existing Google-only account)
  *         ──► create ──► otp ──► success   (new account: password + confirm, then email OTP)
+ *   password / google ──► resetCode ──► resetPassword ──► success   (forgot password, email OTP)
  *
  * Layout rule: every step fits one screen. The brand hero is flexible: when the keyboard opens or a
  * step needs more room it steps down (full → headline → logo → hidden) instead of the page scrolling.
@@ -19,17 +20,16 @@ import { ArrowLeft, Check, Clock3, IndianRupee, Lock, Mail, ShieldCheck } from '
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BackHandler,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
   type LayoutChangeEvent,
   type TextInputInstance,
 } from 'react-native';
+import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-controller';
 import Animated, {
   Easing,
   FadeIn,
@@ -47,6 +47,8 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
+import { OtpInput } from '@/components/auth/OtpInput';
+import { PasswordMeter } from '@/components/auth/PasswordMeter';
 import { Button } from '@/components/ui/Button';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { TextField } from '@/components/ui/TextField';
@@ -61,18 +63,21 @@ import {
   googlePlatformClientId,
   googleWebClientId,
   registerWithEmail,
+  requestPasswordReset,
+  resetPassword,
   signInWithEmail,
   signInWithGoogle,
   verifyEmailCode,
+  verifyResetCode,
   type AuthTokens,
 } from '@/services/auth';
 
 WebBrowser.maybeCompleteAuthSession();
 
-type Step = 'email' | 'password' | 'google' | 'create' | 'otp' | 'success';
+type Step = 'email' | 'password' | 'google' | 'create' | 'otp' | 'resetCode' | 'resetPassword' | 'success';
 type HeroSize = 'full' | 'rich' | 'headline' | 'logo' | 'none';
 
-const PREVIOUS: Partial<Record<Step, Step>> = { password: 'email', google: 'email', create: 'email', otp: 'create' };
+const PREVIOUS: Partial<Record<Step, Step>> = { password: 'email', google: 'email', create: 'email', otp: 'create', resetPassword: 'resetCode' };
 const UNCONFIGURED_GOOGLE_CLIENT_ID = 'unconfigured.apps.googleusercontent.com';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const googleEnvName =
@@ -86,16 +91,6 @@ function heroSizeFor(height: number): HeroSize {
   if (height >= 150) return 'headline';
   if (height >= 64) return 'logo';
   return 'none';
-}
-
-function passwordStrength(pw: string): { score: number; label: string } {
-  let score = 0;
-  if (pw.length >= 8) score++;
-  if (pw.length >= 12) score++;
-  if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) score++;
-  if (/\d/.test(pw) && /[^A-Za-z0-9]/.test(pw)) score++;
-  const labels = ['Too short', 'Weak', 'Fair', 'Strong', 'Very strong'];
-  return { score, label: pw ? labels[score] : '' };
 }
 
 /* ----------------------------------------------------------------------------------- pieces */
@@ -248,65 +243,14 @@ function ErrorNote({ message }: { message: string }) {
   );
 }
 
-function OtpInput({ value, onChange, error }: { value: string; onChange: (v: string) => void; error: boolean }) {
-  const inputRef = useRef<TextInputInstance>(null);
-  const shake = useSharedValue(0);
-  const caret = useSharedValue(1);
-
-  useEffect(() => {
-    caret.set(withRepeat(withSequence(withTiming(0, { duration: 500 }), withTiming(1, { duration: 500 })), -1));
-  }, [caret]);
-
-  useEffect(() => {
-    if (error) {
-      shake.set(withSequence(withTiming(-10, { duration: 50 }), withTiming(10, { duration: 50 }), withTiming(-6, { duration: 50 }), withTiming(6, { duration: 50 }), withTiming(0, { duration: 50 })));
-    }
-  }, [error, shake]);
-
-  const rowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shake.get() }] }));
-  const caretStyle = useAnimatedStyle(() => ({ opacity: caret.get() }));
-
-  return (
-    <Pressable onPress={() => inputRef.current?.focus()} accessibilityLabel="6-digit verification code">
-      <Animated.View style={[styles.otpRow, rowStyle]}>
-        {Array.from({ length: 6 }, (_, i) => {
-          const char = value[i];
-          const active = i === value.length;
-          return (
-            <View key={i} style={[styles.otpBox, active && styles.otpBoxActive, char ? styles.otpBoxFilled : null, error && styles.otpBoxError]}>
-              {char ? (
-                <Animated.Text entering={ZoomIn.duration(140)} style={[styles.otpChar, Typography.tabularNums]}>
-                  {char}
-                </Animated.Text>
-              ) : active ? (
-                <Animated.View style={[styles.caret, caretStyle]} />
-              ) : null}
-            </View>
-          );
-        })}
-      </Animated.View>
-      <TextInput
-        ref={inputRef}
-        autoFocus
-        value={value}
-        onChangeText={(t) => onChange(t.replace(/\D/g, '').slice(0, 6))}
-        keyboardType="number-pad"
-        textContentType="oneTimeCode"
-        autoComplete="one-time-code"
-        maxLength={6}
-        style={styles.hiddenInput}
-        caretHidden
-      />
-    </Pressable>
-  );
-}
-
 /* ----------------------------------------------------------------------------------- screen */
 
 export default function AuthScreen() {
   const { signIn } = useAuth();
   const toast = useToast();
   const insets = useSafeAreaInsets();
+  // The keyboard already covers the navigation bar, so its safe-area padding would be a white strip.
+  const keyboardOpen = useKeyboardState((s) => s.isVisible);
   const params = useLocalSearchParams<{ next?: string }>();
 
   const [step, setStep] = useState<Step>('email');
@@ -316,6 +260,8 @@ export default function AuthScreen() {
   const [confirm, setConfirm] = useState('');
   const [code, setCode] = useState('');
   const [hasGoogle, setHasGoogle] = useState(false);
+  const [resetFrom, setResetFrom] = useState<Step>('password');
+  const [success, setSuccess] = useState({ title: 'You’re all set!', text: 'Your EzPrint account is ready. Let’s get printing.' });
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState('');
@@ -327,7 +273,6 @@ export default function AuthScreen() {
   const confirmRef = useRef<TextInputInstance>(null);
 
   const normalizedEmail = useMemo(() => email.trim().toLowerCase(), [email]);
-  const strength = passwordStrength(password);
   const heroSize = heroSizeFor(heroHeight);
 
   const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
@@ -351,7 +296,7 @@ export default function AuthScreen() {
   }, []);
 
   const goBack = useCallback(() => {
-    const prev = PREVIOUS[step];
+    const prev = step === 'resetCode' ? resetFrom : PREVIOUS[step];
     if (!prev) return false;
     if (prev === 'email') {
       setPassword('');
@@ -359,7 +304,7 @@ export default function AuthScreen() {
     }
     go(prev, 'back');
     return true;
-  }, [go, step]);
+  }, [go, resetFrom, step]);
 
   // Android hardware back walks the steps before it leaves the screen.
   useEffect(() => {
@@ -499,6 +444,62 @@ export default function AuthScreen() {
     }, 'Couldn’t resend the code.');
   }
 
+  /** Forgot password: email a code to the account, then ask for it. */
+  function startReset(from: Step) {
+    setResetFrom(from);
+    void run(async () => {
+      await requestPasswordReset(normalizedEmail);
+      setCode('');
+      setPassword('');
+      setConfirm('');
+      setCooldown(Motion.resendCooldownSeconds);
+      haptic.success();
+      go('resetCode');
+    }, 'We couldn’t send the reset code. Try again.');
+  }
+
+  function verifyReset(value = code) {
+    if (!/^\d{6}$/.test(value)) {
+      setError('Enter the 6-digit code from your email.');
+      return;
+    }
+    void run(async () => {
+      try {
+        await verifyResetCode(normalizedEmail, value);
+      } catch (e) {
+        setCode('');
+        throw e;
+      }
+      haptic.success();
+      go('resetPassword');
+    }, 'That code didn’t work.');
+  }
+
+  function resendReset() {
+    if (cooldown > 0) return;
+    void run(async () => {
+      await requestPasswordReset(normalizedEmail);
+      setCooldown(Motion.resendCooldownSeconds);
+      toast.show('A new code is on its way');
+    }, 'Couldn’t resend the code.');
+  }
+
+  function submitReset() {
+    const next: Record<string, string> = {};
+    if (password.length < 8) next.password = 'Use at least 8 characters.';
+    else if (password !== confirm) next.confirm = 'Passwords don’t match.';
+    setFieldErrors(next);
+    if (Object.keys(next).length) {
+      haptic.error();
+      return;
+    }
+    void run(async () => {
+      const tokens = await resetPassword(normalizedEmail, code, password);
+      setSuccess({ title: 'Password updated', text: 'You’re logged in. Other devices were signed out for your safety.' });
+      await finish(tokens, true);
+    }, 'We couldn’t save your new password. Try again.');
+  }
+
   function measurePanel(kind: 'view' | 'content', size: number) {
     panelBox.current[kind] = size;
     const overflow = panelBox.current.content > panelBox.current.view + 1;
@@ -578,12 +579,15 @@ export default function AuthScreen() {
               returnKeyType="go"
               onSubmitEditing={submitPassword}
             />
+            <Pressable accessibilityRole="button" onPress={() => startReset('password')} disabled={loading} hitSlop={Space.sm} style={styles.forgot}>
+              <Text style={styles.link}>Forgot password?</Text>
+            </Pressable>
             <ErrorNote message={error} />
             <Button variant="brand" label="Log in" loading={loading} onPress={submitPassword} />
             {hasGoogle ? (
               <Pressable accessibilityRole="button" onPress={google} style={styles.guest} hitSlop={Space.sm}>
                 <Text style={styles.guestText}>
-                  Forgot it? <Text style={styles.link}>Continue with Google instead</Text>
+                  Or <Text style={styles.link}>continue with Google</Text>
                 </Text>
               </Pressable>
             ) : null}
@@ -597,6 +601,11 @@ export default function AuthScreen() {
             <EmailChip email={normalizedEmail} onChange={goBack} />
             <ErrorNote message={error} />
             {googleButton}
+            <Pressable accessibilityRole="button" onPress={() => startReset('google')} disabled={loading} style={styles.guest} hitSlop={Space.sm}>
+              <Text style={styles.guestText}>
+                Prefer a password? <Text style={styles.link}>Set one with an email code</Text>
+              </Text>
+            </Pressable>
           </>
         );
 
@@ -622,16 +631,7 @@ export default function AuthScreen() {
               onSubmitEditing={() => confirmRef.current?.focus()}
               submitBehavior="submit"
             />
-            {password ? (
-              <View style={styles.strength} accessibilityLabel={`Password strength: ${strength.label}`}>
-                <View style={styles.strengthBars}>
-                  {[0, 1, 2, 3].map((i) => (
-                    <View key={i} style={[styles.strengthBar, i < strength.score && { backgroundColor: strength.score <= 1 ? Palette.error : Palette.primaryBright }]} />
-                  ))}
-                </View>
-                <Text style={[styles.strengthText, { color: strength.score <= 1 ? Palette.error : Palette.primaryBright }]}>{strength.label}</Text>
-              </View>
-            ) : null}
+            <PasswordMeter password={password} />
             <TextField
               ref={confirmRef}
               label="Confirm password"
@@ -692,14 +692,96 @@ export default function AuthScreen() {
           </>
         );
 
+      case 'resetCode':
+        return (
+          <>
+            <StepHeader
+              title={resetFrom === 'google' ? 'Set a password' : 'Reset your password'}
+              subtitle={
+                <>
+                  Enter the 6-digit code we sent to <Text style={styles.strong}>{normalizedEmail}</Text>
+                </>
+              }
+              onBack={goBack}
+              progress={[1, 2]}
+            />
+            <OtpInput
+              value={code}
+              error={Boolean(error)}
+              onChange={(v) => {
+                setCode(v);
+                if (error) setError('');
+                if (v.length === 6) verifyReset(v);
+              }}
+            />
+            <ErrorNote message={error} />
+            <Button variant="brand" label="Continue" onPress={() => verifyReset()} loading={loading} disabled={code.length !== 6} />
+            <View style={styles.otpFooter}>
+              <Pressable accessibilityRole="button" disabled={cooldown > 0 || loading} onPress={resendReset} hitSlop={Space.sm}>
+                <Text style={styles.guestText}>
+                  Didn’t get it?{' '}
+                  <Text style={[styles.link, cooldown > 0 && styles.linkDisabled, Typography.tabularNums]}>
+                    {cooldown > 0 ? `Resend in 0:${String(cooldown).padStart(2, '0')}` : 'Resend code'}
+                  </Text>
+                </Text>
+              </Pressable>
+              <Text style={styles.fine}>Code expires in 10 minutes. Check spam if it’s not in your inbox.</Text>
+            </View>
+          </>
+        );
+
+      case 'resetPassword':
+        return (
+          <>
+            <StepHeader title="Choose a new password" subtitle="Use at least 8 characters. You’ll be logged in right after." onBack={goBack} progress={[2, 2]} />
+            <TextField
+              label="New password"
+              password
+              autoFocus
+              value={password}
+              onChangeText={(t) => {
+                setPassword(t);
+                if (fieldErrors.password) setFieldErrors({});
+              }}
+              error={fieldErrors.password}
+              autoComplete="new-password"
+              textContentType="newPassword"
+              placeholder="At least 8 characters"
+              returnKeyType="next"
+              onSubmitEditing={() => confirmRef.current?.focus()}
+              submitBehavior="submit"
+            />
+            <PasswordMeter password={password} />
+            <TextField
+              ref={confirmRef}
+              label="Confirm new password"
+              password
+              value={confirm}
+              onChangeText={(t) => {
+                setConfirm(t);
+                if (fieldErrors.confirm) setFieldErrors({});
+              }}
+              error={fieldErrors.confirm}
+              hint={confirm && confirm === password ? 'Passwords match' : null}
+              autoComplete="new-password"
+              textContentType="newPassword"
+              placeholder="Type it again"
+              returnKeyType="go"
+              onSubmitEditing={submitReset}
+            />
+            <ErrorNote message={error} />
+            <Button variant="brand" label="Save & log in" loading={loading} onPress={submitReset} />
+          </>
+        );
+
       case 'success':
         return (
           <View style={styles.success}>
             <Animated.View entering={ZoomIn.springify().damping(12)} style={styles.successBadge}>
               <Check size={40} color={Palette.textInverse} strokeWidth={3} />
             </Animated.View>
-            <Text style={styles.title}>You’re all set!</Text>
-            <Text style={[styles.subtitle, styles.center]}>Your EzPrint account is ready. Let’s get printing.</Text>
+            <Text style={styles.title}>{success.title}</Text>
+            <Text style={[styles.subtitle, styles.center]}>{success.text}</Text>
           </View>
         );
     }
@@ -717,7 +799,7 @@ export default function AuthScreen() {
           <Hero size={heroSize} />
         </View>
 
-        <Animated.View layout={LinearTransition.duration(240)} style={[styles.panel, { paddingBottom: Math.max(insets.bottom, Space.lg) }]}>
+        <Animated.View layout={LinearTransition.duration(240)} style={[styles.panel, { paddingBottom: keyboardOpen ? Space.lg : Math.max(insets.bottom, Space.lg) }]}>
           <ScrollView
             style={styles.panelScroll}
             contentContainerStyle={styles.panelContent}
@@ -872,10 +954,7 @@ const styles = StyleSheet.create({
   dividerLine: { flex: 1, height: 1, backgroundColor: Palette.border },
   dividerText: { ...Typography.caption, color: Palette.textMuted },
 
-  strength: { flexDirection: 'row', alignItems: 'center', gap: Space.sm, marginTop: -Space.sm },
-  strengthBars: { flex: 1, flexDirection: 'row', gap: Space.xs },
-  strengthBar: { flex: 1, height: 4, borderRadius: Radii.pill, backgroundColor: Palette.surfaceSubtle },
-  strengthText: { ...Typography.caption, minWidth: 76, textAlign: 'right' },
+  forgot: { alignSelf: 'flex-end', minHeight: Layout.minTouchTarget - Space.md, justifyContent: 'center', marginTop: -Space.md },
   errorBox: { backgroundColor: Palette.errorSoft, paddingVertical: Space.sm + 2, paddingHorizontal: Space.md, borderRadius: Radii.sm },
   errorText: { ...Typography.label, color: Palette.error },
   guest: { minHeight: Layout.minTouchTarget, alignItems: 'center', justifyContent: 'center', marginTop: -Space.xs },
@@ -886,24 +965,6 @@ const styles = StyleSheet.create({
   trustFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Space.xs, marginTop: Space.xs, paddingHorizontal: Space.md },
   trustFootText: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textMuted, textAlign: 'center' },
 
-  otpRow: { flexDirection: 'row', gap: Space.sm, justifyContent: 'space-between' },
-  otpBox: {
-    flex: 1,
-    aspectRatio: 0.86,
-    maxWidth: 56,
-    borderRadius: Radii.md,
-    borderWidth: 1.5,
-    borderColor: Palette.border,
-    backgroundColor: Palette.canvas,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  otpBoxActive: { borderColor: Palette.primaryBright, backgroundColor: Palette.surface, borderWidth: 2 },
-  otpBoxFilled: { backgroundColor: Palette.primarySoft, borderColor: Palette.borderStrong },
-  otpBoxError: { borderColor: Palette.error, backgroundColor: Palette.errorSoft },
-  otpChar: { fontFamily: Fonts.extrabold, fontSize: 24, color: Palette.textPrimary },
-  caret: { width: 2, height: 24, borderRadius: 1, backgroundColor: Palette.primaryBright },
-  hiddenInput: { position: 'absolute', width: 1, height: 1, opacity: 0 },
   otpFooter: { alignItems: 'center', gap: Space.sm },
 
   success: { alignItems: 'center', paddingVertical: Space.xxl, gap: Space.sm },

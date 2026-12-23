@@ -18,7 +18,8 @@ import {
   X,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import Animated, {
   FadeIn,
   FadeInDown,
@@ -29,6 +30,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AddressPickerSheet } from '@/components/delivery/AddressPickerSheet';
+import { DeliveryAlert } from '@/components/delivery/DeliveryBits';
 import { AnimatedPrice } from '@/components/ui/AnimatedPrice';
 import { Button } from '@/components/ui/Button';
 import { Card, ScreenHeader } from '@/components/ui/Common';
@@ -39,6 +42,7 @@ import { Stepper } from '@/components/ui/Stepper';
 import { TextField } from '@/components/ui/TextField';
 import { Elevation, Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
 import { visualFor } from '@/constants/services';
+import { useDelivery } from '@/context/DeliveryContext';
 import { useOrderDraft, type DraftFile } from '@/context/OrderDraftContext';
 import { useToast } from '@/context/ToastContext';
 import { rupees } from '@/lib/format';
@@ -67,6 +71,9 @@ export default function ServiceScreen() {
   const toast = useToast();
   const insets = useSafeAreaInsets();
   const { setDraft } = useOrderDraft();
+  // Browsing and live pricing always work; only checkout is blocked when we can't deliver.
+  const { selected, delivery, blocked } = useDelivery();
+  const [addressSheet, setAddressSheet] = useState(false);
   const [service, setService] = useState<Service | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [prefs, setPrefs] = useState<Record<string, string | number>>({});
@@ -99,6 +106,8 @@ export default function ServiceScreen() {
   const needsFiles = service?.upload_kind !== 'none';
   const acceptsPdf = service?.upload_kind === 'pdf' || service?.upload_kind === 'any';
   const acceptsImages = service?.upload_kind === 'image' || service?.upload_kind === 'any';
+  // Stickers, labels and QR cards are usually images; menus and certificates are usually PDFs.
+  const preferImages = service?.upload_kind === 'image' || (service?.upload_kind === 'any' && service.upload_prefers === 'image');
   const totalPages = doneFiles.reduce((sum, f) => sum + (f.pageCount ?? (f.mimeType.startsWith('image/') ? 1 : 0)), 0);
   // Steppers marked cap_to_pages (e.g. colour pages) can never exceed what was uploaded.
   const effectivePrefs = useMemo(() => {
@@ -224,7 +233,7 @@ export default function ServiceScreen() {
 
   const v = visualFor(String(slug));
   const HeroIcon = v.icon;
-  const canContinue = Boolean(quote) && !uploading && !quoting && !quoteError && (!needsFiles || doneFiles.length > 0);
+  const canContinue = !blocked && Boolean(quote) && !uploading && !quoting && !quoteError && (!needsFiles || doneFiles.length > 0);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -243,7 +252,19 @@ export default function ServiceScreen() {
           <Skeleton height={60} radius={Radii.lg} />
         </View>
       ) : (
-        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: Layout.stickyCheckoutBarHeight + insets.bottom + Space.xxxl }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <KeyboardAwareScrollView
+          // Scrolls the instructions box above the keyboard (the sticky bar sits behind it meanwhile).
+          bottomOffset={Space.xl} contentContainerStyle={[styles.content, { paddingBottom: Layout.stickyCheckoutBarHeight + insets.bottom + Space.xxxl }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          {selected && blocked && delivery ? (
+            <DeliveryAlert
+              compact
+              address={selected}
+              delivery={delivery}
+              onChange={() => setAddressSheet(true)}
+              onPin={() => router.push({ pathname: '/location-picker', params: { addressId: String(selected.id) } })}
+            />
+          ) : null}
+
           {/* ------------- upload ------------- */}
           <Animated.View entering={FadeInDown.springify()}>
             {service.upload_kind === 'none' ? (
@@ -258,28 +279,42 @@ export default function ServiceScreen() {
               </View>
             ) : files.length === 0 ? (
               <View style={[styles.drop, { backgroundColor: v.tint }]}>
-                <PressableScale onPress={() => void (acceptsPdf ? pickDocuments() : pickImages())} style={styles.dropMain} hapticKind="cta" scaleTo={0.98}>
+                <PressableScale onPress={() => void (preferImages ? pickImages() : pickDocuments())} style={styles.dropMain} hapticKind="cta" scaleTo={0.98}>
                 <View style={styles.dropIcon}>
                   <HeroIcon size={34} color={v.ink} strokeWidth={1.8} />
                 </View>
                 <Text style={[styles.dropTitle, { color: v.ink }]}>
-                  {service.upload_kind === 'pdf' ? 'Upload your PDF' : service.upload_kind === 'any' ? 'Upload a PDF or photo' : service.max_files === 1 ? 'Add your photo' : 'Add your photos'}
+                  {service.upload_kind === 'pdf'
+                    ? 'Upload your PDF'
+                    : service.upload_kind === 'any'
+                      ? preferImages
+                        ? service.max_files === 1 ? 'Add your design' : 'Add your designs'
+                        : 'Upload a PDF or photo'
+                      : service.max_files === 1 ? 'Add your photo' : 'Add your photos'}
                 </Text>
                 <Text style={styles.dropText}>
-                  {service.upload_kind === 'pdf' ? 'From Files, WhatsApp or Google Drive · up to 50 MB' : service.upload_kind === 'any' ? 'PDF, JPG or PNG · scans and phone photos work great' : service.slug === 'id-photos' ? 'A clear, front-facing photo with even lighting' : `Up to ${service.max_files} photos · JPG, PNG or HEIC`}
+                  {service.upload_hint ??
+                    (service.upload_kind === 'pdf' ? 'From Files, WhatsApp or Google Drive · up to 50 MB' : service.upload_kind === 'any' ? 'PDF, JPG or PNG · scans and phone photos work great' : `Up to ${service.max_files} photos · JPG, PNG or HEIC`)}
                 </Text>
                 <View style={styles.dropCta}>
                   <Upload size={16} color={Palette.ctaText} strokeWidth={2.6} />
-                  <Text style={styles.dropCtaText}>{acceptsPdf ? 'Upload PDF' : 'Choose from gallery'}</Text>
+                  <Text style={styles.dropCtaText}>{preferImages ? 'Choose from gallery' : 'Upload PDF'}</Text>
                 </View>
                 </PressableScale>
                 {acceptsImages ? (
                   <View style={styles.dropLinks}>
                     {service.upload_kind === 'any' ? (
-                      <PressableScale onPress={() => void pickImages()} style={styles.cameraLink}>
-                        <ImagePlus size={15} color={v.ink} />
-                        <Text style={[styles.cameraText, { color: v.ink }]}>Choose photos</Text>
-                      </PressableScale>
+                      preferImages ? (
+                        <PressableScale onPress={() => void pickDocuments()} style={styles.cameraLink}>
+                          <FileText size={15} color={v.ink} />
+                          <Text style={[styles.cameraText, { color: v.ink }]}>Upload PDF</Text>
+                        </PressableScale>
+                      ) : (
+                        <PressableScale onPress={() => void pickImages()} style={styles.cameraLink}>
+                          <ImagePlus size={15} color={v.ink} />
+                          <Text style={[styles.cameraText, { color: v.ink }]}>Choose photos</Text>
+                        </PressableScale>
+                      )
                     ) : null}
                     <PressableScale onPress={() => void pickImages(true)} style={styles.cameraLink}>
                       <Camera size={15} color={v.ink} />
@@ -300,8 +335,11 @@ export default function ServiceScreen() {
                   files.map((f) => (
                     <Animated.View key={f.key} entering={FadeInDown.springify()} exiting={FadeOut} layout={LinearTransition.springify()} style={styles.fileRow}>
                       <View style={[styles.fileIcon, f.status === 'error' && { backgroundColor: Palette.errorSoft }]}>
-                        {f.mimeType.startsWith('image/') ? (
-                          <ImageIcon size={20} color={f.status === 'error' ? Palette.error : Palette.primary} />
+                        {f.mimeType.startsWith('image/') && f.status !== 'error' ? (
+                          // A thumbnail tells designs apart far better than a filename.
+                          <Image source={{ uri: f.uri }} style={styles.fileThumb} contentFit="cover" accessibilityIgnoresInvertColors />
+                        ) : f.mimeType.startsWith('image/') ? (
+                          <ImageIcon size={20} color={Palette.error} />
                         ) : (
                           <FileText size={20} color={f.status === 'error' ? Palette.error : Palette.primary} />
                         )}
@@ -392,7 +430,7 @@ export default function ServiceScreen() {
                 </View>
                 <View style={styles.rateGrid}>
                   {service.rate_card.map((r) => (
-                    <View key={r.label} style={styles.rateItem}>
+                    <View key={r.label} style={[styles.rateItem, r.label === 'Delivery' && styles.rateItemWide]}>
                       <Text style={styles.rateLabel}>{r.label}</Text>
                       <Text style={[styles.rateValue, Typography.tabularNums]}>{r.value}</Text>
                     </View>
@@ -439,7 +477,7 @@ export default function ServiceScreen() {
               label="Instructions for the printer (optional)"
               value={notes}
               onChangeText={setNotes}
-              placeholder={service.slug === 'document-printing' || service.slug === 'project-binding' ? 'e.g. Colour on pages 1, 5 and 9' : 'Anything we should know?'}
+              placeholder={service.notes_hint ?? (service.slug === 'document-printing' || service.slug === 'project-binding' ? 'e.g. Colour on pages 1, 5 and 9' : 'Anything we should know?')}
               multiline
               maxLength={500}
               style={styles.notes}
@@ -454,7 +492,7 @@ export default function ServiceScreen() {
               </Text>
             </Animated.View>
           ) : null}
-        </ScrollView>
+        </KeyboardAwareScrollView>
       )}
 
       {/* ------------- sticky price bar ------------- */}
@@ -484,15 +522,16 @@ export default function ServiceScreen() {
             )}
           </View>
           <Button
-            label={uploading ? 'Uploading' : 'Checkout'}
+            label={blocked ? 'Can’t deliver here' : uploading ? 'Uploading' : 'Checkout'}
             onPress={proceed}
             disabled={!canContinue}
             icon={uploading ? <ActivityIndicator size="small" color={Palette.ctaText} /> : undefined}
-            trailing={!uploading ? <ArrowRight size={18} color={Palette.ctaText} strokeWidth={2.6} /> : undefined}
+            trailing={!uploading && !blocked ? <ArrowRight size={18} color={Palette.ctaText} strokeWidth={2.6} /> : undefined}
             style={styles.barBtn}
           />
         </View>
       ) : null}
+      <AddressPickerSheet visible={addressSheet} onClose={() => setAddressSheet(false)} />
     </SafeAreaView>
   );
 }
@@ -522,7 +561,8 @@ const styles = StyleSheet.create({
   sectionLabel: { ...Typography.micro, color: Palette.textMuted, letterSpacing: 0.8 },
   pagesChip: { ...Typography.micro, color: Palette.primary, backgroundColor: Palette.primarySoft, paddingHorizontal: Space.sm, paddingVertical: Space.xxs, borderRadius: Radii.pill, overflow: 'hidden' },
   fileRow: { flexDirection: 'row', alignItems: 'center', gap: Space.md },
-  fileIcon: { width: 42, height: 42, borderRadius: Radii.sm, backgroundColor: Palette.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  fileIcon: { width: 42, height: 42, borderRadius: Radii.sm, backgroundColor: Palette.primarySoft, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  fileThumb: { width: '100%', height: '100%' },
   fileName: { ...Typography.body, fontFamily: Fonts.bold, color: Palette.textPrimary },
   fileMeta: { ...Typography.caption, color: Palette.textMuted, fontFamily: Fonts.medium, marginTop: Space.xxs },
   fileError: { ...Typography.caption, color: Palette.error, marginTop: Space.xxs },
@@ -546,6 +586,8 @@ const styles = StyleSheet.create({
   rateHead: { flexDirection: 'row', alignItems: 'center', gap: Space.xs },
   rateGrid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: Space.md },
   rateItem: { width: '50%', paddingRight: Space.sm, gap: Space.xxs },
+  // "₹29 · free above ₹199" reads as one line, not split across a half-width column.
+  rateItemWide: { width: '100%' },
   rateLabel: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textMuted },
   rateValue: { ...Typography.bodyStrong, color: Palette.textPrimary },
   notes: { minHeight: 72, textAlignVertical: 'top' },

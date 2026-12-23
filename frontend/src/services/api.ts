@@ -1,4 +1,4 @@
-import { ApiError, detailFrom, getAccessToken, refreshSession, type AuthUser } from '@/services/auth';
+import { ApiError, detailFrom, getAccessToken, refreshSession, type AuthTokens, type AuthUser } from '@/services/auth';
 import { getApiBaseUrl } from '@/services/api-base';
 
 export { getApiBaseUrl };
@@ -65,6 +65,17 @@ export interface Service {
   pricing: Record<string, number>;
   rate_card: { label: string; value: string }[];
   is_active: boolean;
+  /** Home-screen section: everyday prints, or prints for shops & restaurants. */
+  category?: 'everyday' | 'business';
+  /** One line under the upload button. */
+  upload_hint?: string | null;
+  /** Placeholder for the printer-instructions box. */
+  notes_hint?: string | null;
+  /** For 'any' uploads: which picker is the big button. */
+  upload_prefers?: 'pdf' | 'image' | null;
+  /** Cheapest orderable item, shown as "from ₹2" ("per page"). */
+  price_from?: string | null;
+  price_unit?: string | null;
 }
 
 export interface AppConfig {
@@ -73,6 +84,8 @@ export interface AppConfig {
   support_phone: string | null;
   support_hours: string | null;
   max_upload_mb: number;
+  /** The shop: where the map opens when the customer's location is off. */
+  map_center: { latitude: number; longitude: number } | null;
 }
 
 /** Whether an option should be visible for the current preferences. */
@@ -102,6 +115,8 @@ export interface Quote {
   summary: string;
   currency: string;
   preferences: Record<string, string | number>;
+  /** Readable chips for the chosen options, e.g. ["Colour", "Double-sided", "2 copies"]. */
+  preference_labels?: string[];
 }
 
 export interface UploadRecord {
@@ -114,6 +129,15 @@ export interface UploadRecord {
   status: string;
 }
 
+/** Can we deliver to a point right now? Mirrors the backend's DeliveryCheckOut. */
+export interface DeliveryCheck {
+  serviceable: boolean;
+  reason: 'ok' | 'outside' | 'paused' | 'no_pin';
+  title: string;
+  message: string;
+  zone_name?: string | null;
+}
+
 export interface AddressInput {
   label: string;
   full_name: string;
@@ -124,6 +148,9 @@ export interface AddressInput {
   city: string;
   state: string;
   pin_code: string;
+  /** Exact doorstep from the map pin. */
+  latitude?: number | null;
+  longitude?: number | null;
   is_default?: boolean;
 }
 
@@ -131,6 +158,7 @@ export interface Address extends AddressInput {
   id: number;
   is_default: boolean;
   serviceable: boolean;
+  delivery?: DeliveryCheck | null;
 }
 
 export interface PaymentInfo {
@@ -161,6 +189,7 @@ export interface Order {
   sla_deadline: string | null;
   created_at: string;
   payment: PaymentInfo | null;
+  preference_labels?: string[];
 }
 
 // ----------------------------------------------------------------------------- client
@@ -207,6 +236,8 @@ async function request<T>(
 // ----------------------------------------------------------------------------- endpoints
 export const api = {
   health: () => request<HealthStatus>('/health'),
+  checkLocation: (latitude: number, longitude: number) =>
+    request<DeliveryCheck>('/serviceability/location', { method: 'POST', body: { latitude, longitude } }),
   checkPin: (pin: string) =>
     request<PinCodeCheckResult>(`/serviceability/check/${encodeURIComponent(pin.trim())}`),
 
@@ -221,6 +252,16 @@ export const api = {
   }) => request<Quote>('/quote', { method: 'POST', body }),
 
   me: () => request<AuthUser>('/me', { auth: true }),
+  /** Signed in: check the current password (if any) and email a confirmation code. */
+  passwordChangeCode: (currentPassword?: string) =>
+    request<{ message: string; expires_in: number }>('/auth/password/change-code', {
+      method: 'POST',
+      body: { current_password: currentPassword || null },
+      auth: true,
+    }),
+  /** Signed in: change (or set) the password. Other devices are signed out; this one gets new tokens. */
+  changePassword: (body: { current_password?: string; new_password: string; code: string }) =>
+    request<AuthTokens>('/auth/password/change', { method: 'POST', body, auth: true }),
   updateMe: (body: { full_name?: string; phone?: string }) =>
     request<AuthUser>('/me', { method: 'PATCH', body, auth: true }),
 

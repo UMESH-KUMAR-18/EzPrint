@@ -1,24 +1,14 @@
 import { router, useFocusEffect } from 'expo-router';
-import {
-  ArrowRight,
-  CircleCheck,
-  FileText,
-  Image as ImageIcon,
-  LogIn,
-  MapPinPlus,
-  PackageOpen,
-  Plus,
-  ShieldCheck,
-  Sparkles,
-} from 'lucide-react-native';
+import { ArrowRight, FileText, Image as ImageIcon, LogIn, MapPinPlus, PackageOpen, Plus, ShieldCheck } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AddressFormSheet, labelIcon } from '@/components/order/AddressFormSheet';
+import { AddressPickerSheet } from '@/components/delivery/AddressPickerSheet';
+import { DeliveryAlert, DeliveryPill } from '@/components/delivery/DeliveryBits';
+import { labelIcon } from '@/components/order/AddressFormSheet';
 import { AnimatedPrice } from '@/components/ui/AnimatedPrice';
-import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
 import { Card, EmptyState, PulseDot, ScreenHeader } from '@/components/ui/Common';
 import { PressableScale } from '@/components/ui/PressableScale';
@@ -26,10 +16,11 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { Elevation, Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
 import { visualFor } from '@/constants/services';
 import { useAuth } from '@/context/AuthContext';
+import { shortAddress, useDelivery } from '@/context/DeliveryContext';
 import { useOrderDraft } from '@/context/OrderDraftContext';
 import { useToast } from '@/context/ToastContext';
 import { deliveryPromise, rupees } from '@/lib/format';
-import { api, type Address } from '@/services/api';
+import { api } from '@/services/api';
 
 function prefLabel(serviceOptions: { key: string; type: string; choices?: { value: string; label: string }[]; label: string; unit?: string | null }[], key: string, value: string | number) {
   const option = serviceOptions.find((o) => o.key === key);
@@ -47,30 +38,15 @@ export default function CheckoutScreen() {
   const { draft, setDraft } = useOrderDraft();
   const toast = useToast();
   const insets = useSafeAreaInsets();
-  const [addresses, setAddresses] = useState<Address[] | null>(null);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  // Same address as the home header; the server re-checks delivery when the order is placed.
+  const { addresses, selected, delivery, blocked, refresh } = useDelivery();
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [formOpen, setFormOpen] = useState(false);
   const [placing, setPlacing] = useState(false);
-
-  const loadAddresses = useCallback(async () => {
-    try {
-      const list = await api.addresses();
-      setAddresses(list);
-      setSelectedId((current) => {
-        if (current && list.some((a) => a.id === current && a.serviceable)) return current;
-        return (list.find((a) => a.is_default && a.serviceable) ?? list.find((a) => a.serviceable))?.id ?? null;
-      });
-    } catch (e) {
-      toast.show(e instanceof Error ? e.message : 'Could not load addresses', 'error');
-      setAddresses([]);
-    }
-  }, [toast]);
 
   useFocusEffect(
     useCallback(() => {
-      if (status === 'authed') void loadAddresses();
-    }, [status, loadAddresses])
+      if (status === 'authed') refresh().catch(() => undefined);
+    }, [status, refresh])
   );
 
   if (!draft) {
@@ -83,12 +59,11 @@ export default function CheckoutScreen() {
   }
 
   const { service, files, quote, preferences, notes } = draft;
-  const selected = addresses?.find((a) => a.id === selectedId) ?? null;
   const v = visualFor(service.slug);
   const ServiceIcon = v.icon;
 
   async function placeOrder() {
-    if (!draft || !selected) return;
+    if (!draft || !selected || blocked) return;
     setPlacing(true);
     try {
       const order = await api.createOrder({
@@ -121,14 +96,16 @@ export default function CheckoutScreen() {
       ) : (
         <>
           <ScrollView contentContainerStyle={[styles.content, { paddingBottom: Layout.stickyCheckoutBarHeight + insets.bottom + Space.xxxl }]} showsVerticalScrollIndicator={false}>
-            {/* delivery promise */}
-            <Animated.View entering={FadeInDown.springify()} style={styles.promise}>
-              <PulseDot />
-              <View style={styles.flex}>
-                <Text style={styles.promiseLabel}>{service.upload_kind === 'none' ? 'PICKUP & RETURN WITHIN 24 HRS' : '24-HR SLA ACTIVE'}</Text>
-                <Text style={styles.promiseTitle}>Arrives by {deliveryPromise()}</Text>
-              </View>
-            </Animated.View>
+            {/* delivery promise: only when it's true for the chosen address */}
+            {selected && !blocked ? (
+              <Animated.View entering={FadeInDown.springify()} style={styles.promise}>
+                <PulseDot />
+                <View style={styles.flex}>
+                  <Text style={styles.promiseLabel}>{service.upload_kind === 'none' ? 'PICKUP & RETURN WITHIN 24 HRS' : '24-HR SLA ACTIVE'}</Text>
+                  <Text style={styles.promiseTitle}>Arrives by {deliveryPromise()}</Text>
+                </View>
+              </Animated.View>
+            ) : null}
 
             {/* address */}
             <Animated.View entering={FadeInDown.delay(Motion.staggerMs).springify()}>
@@ -159,23 +136,32 @@ export default function CheckoutScreen() {
                         {selected.label} · {selected.full_name}
                       </Text>
                       <Text style={styles.addrText} numberOfLines={2}>
-                        {[selected.line1, selected.line2, selected.city].filter(Boolean).join(', ')} – {selected.pin_code}
+                        {shortAddress(selected)} – {selected.pin_code}
                       </Text>
                       <Text style={[styles.addrText, Typography.tabularNums]}>{selected.phone}</Text>
+                      <DeliveryPill delivery={selected.delivery} />
                     </View>
                   </View>
                 ) : (
-                  <PressableScale onPress={() => setFormOpen(true)} style={styles.addAddr}>
+                  <PressableScale onPress={() => router.push('/location-picker')} style={styles.addAddr}>
                     <MapPinPlus size={20} color={Palette.primary} />
                     <View style={styles.flex}>
-                      <Text style={styles.addAddrTitle}>{addresses.length ? 'No address in a live area' : 'Add a delivery address'}</Text>
-                      <Text style={styles.addrText}>We’ll collect your phone number here for the rider.</Text>
+                      <Text style={styles.addAddrTitle}>Add a delivery address</Text>
+                      <Text style={styles.addrText}>Pin your doorstep on the map, then add the details.</Text>
                     </View>
                     <Plus size={18} color={Palette.primary} />
                   </PressableScale>
                 )}
               </Card>
             </Animated.View>
+            {selected && blocked && delivery ? (
+              <DeliveryAlert
+                address={selected}
+                delivery={delivery}
+                onChange={() => setPickerOpen(true)}
+                onPin={() => router.push({ pathname: '/location-picker', params: { addressId: String(selected.id) } })}
+              />
+            ) : null}
 
             {/* summary */}
             <Animated.View entering={FadeInDown.delay(Motion.staggerMs * 2).springify()}>
@@ -191,11 +177,13 @@ export default function CheckoutScreen() {
                   </View>
                 </View>
                 <View style={styles.chips}>
-                  {Object.entries(preferences).map(([k, val]) => (
-                    <Text key={k} style={styles.chip}>
-                      {prefLabel(service.options as never, k, val)}
-                    </Text>
-                  ))}
+                  {(quote.preference_labels ?? Object.entries(preferences).map(([k, val]) => prefLabel(service.options as never, k, val))).map(
+                    (label, i) => (
+                      <Text key={`${i}-${label}`} style={styles.chip}>
+                        {label}
+                      </Text>
+                    )
+                  )}
                 </View>
                 {files.map((f) => (
                   <View key={f.key} style={styles.fileRow}>
@@ -251,7 +239,7 @@ export default function CheckoutScreen() {
               label="Place order"
               onPress={() => void placeOrder()}
               loading={placing}
-              disabled={!selected}
+              disabled={!selected || blocked}
               trailing={<ArrowRight size={18} color={Palette.ctaText} strokeWidth={2.6} />}
               style={styles.barBtn}
             />
@@ -259,53 +247,7 @@ export default function CheckoutScreen() {
         </>
       )}
 
-      <BottomSheet
-        visible={pickerOpen}
-        onClose={() => setPickerOpen(false)}
-        title="Choose delivery address"
-        footer={<Button label="Add new address" variant="ghost" icon={<Plus size={18} color={Palette.primary} />} onPress={() => { setPickerOpen(false); setFormOpen(true); }} />}>
-        {(addresses ?? []).map((a) => {
-          const Icon = labelIcon(a.label);
-          const active = a.id === selectedId;
-          return (
-            <PressableScale
-              key={a.id}
-              disabled={!a.serviceable}
-              onPress={() => {
-                setSelectedId(a.id);
-                setPickerOpen(false);
-              }}
-              style={[styles.pickRow, active && styles.pickRowActive, !a.serviceable && styles.pickRowDisabled]}>
-              <View style={styles.addrIcon}>
-                <Icon size={18} color={Palette.primaryBright} />
-              </View>
-              <View style={styles.flex}>
-                <Text style={styles.addrTitle}>{a.label} · {a.full_name}</Text>
-                <Text style={styles.addrText} numberOfLines={2}>
-                  {[a.line1, a.city].filter(Boolean).join(', ')} – {a.pin_code}
-                </Text>
-                {!a.serviceable ? (
-                  <View style={styles.soon}>
-                    <Sparkles size={12} color={Palette.primaryBright} />
-                    <Text style={styles.soonText}>Expanding here soon</Text>
-                  </View>
-                ) : null}
-              </View>
-              {active ? <CircleCheck size={22} color={Palette.primaryBright} /> : null}
-            </PressableScale>
-          );
-        })}
-      </BottomSheet>
-      <AddressFormSheet
-        visible={formOpen}
-        onClose={() => setFormOpen(false)}
-        onSaved={(a) => {
-          void loadAddresses().then(() => {
-            if (a.serviceable) setSelectedId(a.id);
-            else toast.show(`We’re expanding to ${a.pin_code} soon — choose a live area for now`, 'info');
-          });
-        }}
-      />
+      <AddressPickerSheet visible={pickerOpen} onClose={() => setPickerOpen(false)} />
     </SafeAreaView>
   );
 }

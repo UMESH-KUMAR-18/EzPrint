@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from app.api.v1.endpoints import (
     account,
     admin,
+    admin_zones,
     auth,
     health,
     orders,
@@ -22,3 +23,4 @@ api_router.include_router(uploads.router)
 api_router.include_router(account.router)
 api_router.include_router(orders.router)
 api_router.include_router(admin.router)
+api_router.include_router(admin_zones.router)

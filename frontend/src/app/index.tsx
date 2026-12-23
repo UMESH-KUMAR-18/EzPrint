@@ -41,8 +41,10 @@ export default function Index() {
     transform: [{ scale: scale.get() }, { translateY: float.get() }],
   }));
 
+  // Guest-first (AGENTS.md §7): everyone lands on home to browse services, upload and see live
+  // prices. Sign-in is asked for only at checkout, never as a wall on first open.
   if (status !== 'loading' && minTimeDone) {
-    return <Redirect href={status === 'authed' ? '/(tabs)' : '/auth'} />;
+    return <Redirect href="/(tabs)" />;
   }
 
   return (

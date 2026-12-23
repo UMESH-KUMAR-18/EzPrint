@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 PIN_PATTERN = r"^[1-9][0-9]{5}$"
 PHONE_PATTERN = r"^\+?[0-9]{10,13}$"
@@ -21,6 +21,14 @@ class ServiceOut(BaseModel):
     pricing: dict[str, float]
     rate_card: list[dict[str, str]] = Field(default_factory=list)
     is_active: bool
+    # Home-screen section and order-screen copy (see catalog.SERVICE_DEFINITIONS).
+    category: Literal["everyday", "business"] = "everyday"
+    upload_hint: str | None = None
+    notes_hint: str | None = None
+    upload_prefers: Literal["pdf", "image"] | None = None
+    # Cheapest orderable item, shown as "from ₹2" (price_unit e.g. "per page").
+    price_from: str | None = None
+    price_unit: str | None = None
 
 
 class AppConfigOut(BaseModel):
@@ -29,6 +37,8 @@ class AppConfigOut(BaseModel):
     support_phone: str | None = None
     support_hours: str | None = None
     max_upload_mb: int
+    # Where the map opens when the customer's own location isn't available (the shop).
+    map_center: dict[str, float] | None = None
 
 
 class BannerOut(BaseModel):
@@ -69,6 +79,22 @@ class PresignResponse(BaseModel):
 
 
 # ----------------------------------------------------------------------------- addresses
+# ----------------------------------------------------------------------------- delivery
+class DeliveryCheckOut(BaseModel):
+    """Can we deliver to this point right now, and what should the customer be told?"""
+
+    serviceable: bool
+    reason: Literal["ok", "outside", "paused", "no_pin"]
+    title: str
+    message: str
+    zone_name: str | None = None
+
+
+class LocationCheckIn(BaseModel):
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+
+
 class AddressIn(BaseModel):
     label: str = Field(default="Home", min_length=1, max_length=20)
     full_name: str = Field(min_length=2, max_length=120)
@@ -79,7 +105,16 @@ class AddressIn(BaseModel):
     city: str = Field(min_length=2, max_length=100)
     state: str = Field(min_length=2, max_length=100)
     pin_code: str = Field(pattern=PIN_PATTERN)
+    # Exact doorstep from the map pin; delivery areas are checked against this point.
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
     is_default: bool = False
+
+    @model_validator(mode="after")
+    def _both_coordinates(self) -> "AddressIn":
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValueError("Send both latitude and longitude for the map pin.")
+        return self
 
     @field_validator("label", "full_name", "line1", "city", "state", "line2", "landmark")
     @classmethod
@@ -95,6 +130,7 @@ class AddressOut(AddressIn):
 
     id: int
     serviceable: bool = False
+    delivery: DeliveryCheckOut | None = None
 
 
 # ----------------------------------------------------------------------------- quotes
@@ -124,6 +160,8 @@ class QuoteOut(BaseModel):
     summary: str
     currency: str = "INR"
     preferences: dict[str, Any] = Field(default_factory=dict)
+    # Readable chips for the chosen options, e.g. ["Colour", "Double-sided", "2 copies"].
+    preference_labels: list[str] = Field(default_factory=list)
 
 
 # ----------------------------------------------------------------------------- orders
@@ -169,3 +207,4 @@ class OrderOut(BaseModel):
     sla_deadline: datetime | None
     created_at: datetime
     payment: PaymentInfo | None = None
+    preference_labels: list[str] = Field(default_factory=list)

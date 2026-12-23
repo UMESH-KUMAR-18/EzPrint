@@ -6,7 +6,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.db_setting import get_db
+from app.core.zones import check_location
 from app.models.pincode import ServiceablePinCode
+from app.schemas.commerce import DeliveryCheckOut, LocationCheckIn
 from app.schemas.health import PinCodeCheckResponse
 
 router = APIRouter(prefix="/serviceability", tags=["Serviceability"])
@@ -48,3 +50,15 @@ def check_pin_code_serviceability(
         message="We're expanding here soon! 24-hour delivery isn't live in this area yet.",
         city=record.city if record else None,
     )
+
+
+@router.post(
+    "/location",
+    response_model=DeliveryCheckOut,
+    summary="Check whether we deliver to a map point (the admin's service zones)",
+)
+def check_location_serviceability(
+    payload: LocationCheckIn, db: Session = Depends(get_db)
+) -> DeliveryCheckOut:
+    """Used live while a customer moves the map pin, before they sign in or save anything."""
+    return check_location(db, payload.latitude, payload.longitude)

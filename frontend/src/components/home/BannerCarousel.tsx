@@ -130,6 +130,7 @@ export function BannerCarousel({ banners, loading }: { banners: Banner[]; loadin
   const scrollX = useSharedValue(0);
   const index = useRef(0);
   const pausedUntil = useRef(0);
+  const dragging = useRef(false);
   const width = Math.max(0, containerWidth - Layout.screenPadding * 2);
   const interval = width + GAP;
 
@@ -147,21 +148,29 @@ export function BannerCarousel({ banners, loading }: { banners: Banner[]; loadin
     [interval, scrollRef]
   );
 
-  // Autoplay that pauses whenever the user touches the carousel.
+  // Autoplay: slides move on their own and hold briefly after the user touches them.
+  // A touch only ever holds for a few seconds. On Android, scrolling the page with a finger
+  // on the banner cancels the touch without a "touch end", so an open-ended pause would stop
+  // the slideshow for good. Only a real swipe of the banner holds until it ends.
   useEffect(() => {
     if (banners.length < 2 || width === 0) return;
     const timer = setInterval(() => {
-      if (Date.now() < pausedUntil.current) return;
+      if (dragging.current || Date.now() < pausedUntil.current) return;
       goTo((index.current + 1) % banners.length);
     }, Motion.bannerAutoplayMs);
     return () => clearInterval(timer);
   }, [banners.length, goTo, width]);
 
-  const pause = () => {
-    pausedUntil.current = Number.MAX_SAFE_INTEGER;
-  };
-  const resumeLater = () => {
+  const hold = () => {
     pausedUntil.current = Date.now() + Motion.bannerResumeAfterMs;
+  };
+  const startDrag = () => {
+    dragging.current = true;
+    hold();
+  };
+  const endDrag = () => {
+    dragging.current = false;
+    hold();
   };
 
   if (loading) {
@@ -186,12 +195,14 @@ export function BannerCarousel({ banners, loading }: { banners: Banner[]; loadin
             disableIntervalMomentum
             onScroll={onScroll}
             scrollEventThrottle={16}
-            onTouchStart={pause}
-            onScrollBeginDrag={pause}
-            onTouchEnd={resumeLater}
+            onTouchStart={hold}
+            onTouchEnd={hold}
+            onTouchCancel={hold}
+            onScrollBeginDrag={startDrag}
+            onScrollEndDrag={endDrag}
             onMomentumScrollEnd={(e) => {
               index.current = Math.round(e.nativeEvent.contentOffset.x / interval);
-              resumeLater();
+              endDrag();
             }}
             contentContainerStyle={{ paddingHorizontal: Layout.screenPadding, gap: GAP }}>
             {banners.map((banner, i) => (
@@ -207,7 +218,7 @@ export function BannerCarousel({ banners, loading }: { banners: Banner[]; loadin
                   width={width}
                   scrollX={scrollX}
                   onPress={() => {
-                    resumeLater();
+                    hold();
                     goTo(i);
                   }}
                 />

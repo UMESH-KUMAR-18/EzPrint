@@ -11,11 +11,12 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Fonts, Palette } from '@/constants/designTokens';
 import { AuthProvider } from '@/context/AuthContext';
-import { LocationProvider } from '@/context/LocationContext';
+import { DeliveryProvider } from '@/context/DeliveryContext';
 import { OrderDraftProvider } from '@/context/OrderDraftContext';
 import { ToastProvider } from '@/context/ToastContext';
 
@@ -42,11 +43,14 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={styles.fill}>
+      {/* Owns keyboard insets on both platforms (Android's own resize is turned off), so screens
+          never double-offset the keyboard and leave a blank band above it. */}
+      <KeyboardProvider>
       <SafeAreaProvider>
         <ThemeProvider value={theme}>
           <ToastProvider>
             <AuthProvider>
-              <LocationProvider>
+              <DeliveryProvider>
                 <OrderDraftProvider>
                   <StatusBar style="dark" />
                   <Stack
@@ -64,13 +68,15 @@ export default function RootLayout() {
                     <Stack.Screen name="order/[id]" />
                     <Stack.Screen name="addresses" />
                     <Stack.Screen name="help" />
+                    <Stack.Screen name="location-picker" options={{ animation: 'slide_from_bottom' }} />
                   </Stack>
                 </OrderDraftProvider>
-              </LocationProvider>
+              </DeliveryProvider>
             </AuthProvider>
           </ToastProvider>
         </ThemeProvider>
       </SafeAreaProvider>
+      </KeyboardProvider>
     </GestureHandlerRootView>
   );
 }

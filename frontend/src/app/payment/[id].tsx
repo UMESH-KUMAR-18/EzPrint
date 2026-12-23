@@ -232,7 +232,9 @@ export default function PaymentScreen() {
             <Text style={styles.noticeText}>
               {Platform.OS === 'web'
                 ? 'UPI apps open on your phone. Open EzPrint on your mobile to pay.'
-                : 'UPI payments aren’t configured on the server yet. Set MERCHANT_UPI_ID in the backend .env to enable GPay, PhonePe & Paytm.'}
+                : __DEV__
+                  ? 'UPI payments aren’t configured on the server yet. Set MERCHANT_UPI_ID in the backend .env to enable GPay, PhonePe & Paytm.'
+                  : 'UPI payments are briefly unavailable. Your order is saved: pay later from your order page, or contact us from Help.'}
             </Text>
           </Animated.View>
         )}

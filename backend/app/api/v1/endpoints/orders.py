@@ -12,7 +12,6 @@ from app.core.catalog import DEFINITIONS_BY_SLUG, upload_kinds_for
 from app.core.commerce import (
     build_quote,
     get_active_service,
-    is_pin_serviceable,
     mark_paid,
     new_order_code,
     order_out,
@@ -23,6 +22,7 @@ from app.core.commerce import (
 from app.core.config import settings
 from app.core.db_setting import get_db
 from app.core.deps import get_current_user
+from app.core.zones import ORDER_BLOCKED, check_location
 from app.models.catalog import Service
 from app.models.order import Address, Order, Upload
 from app.models.user import User
@@ -50,11 +50,10 @@ def _place_order(
 ) -> Order:
     """Validate files, price server-side and persist a new order awaiting payment."""
     definition = DEFINITIONS_BY_SLUG[service.slug]
-    zone = is_pin_serviceable(db, address["pin_code"])
-    if not zone:
+    delivery = check_location(db, address.get("latitude"), address.get("longitude"))
+    if not delivery.serviceable:
         raise HTTPException(
-            status_code=409,
-            detail=f"We're expanding to {address['pin_code']} soon! Choose an address in a live area.",
+            status_code=409, detail=ORDER_BLOCKED.get(delivery.reason, delivery.message)
         )
 
     uploads: list[Upload] = []
@@ -90,7 +89,7 @@ def _place_order(
             }
             for u in uploads
         ],
-        address={**address, "zone": zone.zone_name},
+        address={**address, "zone": delivery.zone_name},
         pin_code=address["pin_code"],
         quote=quote.model_dump(exclude={"preferences"}),
         total_paise=quote.total,
@@ -116,6 +115,8 @@ def _address_snapshot(address: Address) -> dict:
         "city": address.city,
         "state": address.state,
         "pin_code": address.pin_code,
+        "latitude": address.latitude,
+        "longitude": address.longitude,
     }
 
 

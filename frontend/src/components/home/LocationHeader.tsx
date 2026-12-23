@@ -1,51 +1,92 @@
 import { router } from 'expo-router';
-import { ChevronDown, MapPin, UserRound } from 'lucide-react-native';
+import { ChevronDown, Clock3, MapPin, MapPinOff, PauseCircle, UserRound, type LucideIcon } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { PulseDot } from '@/components/ui/Common';
+import { LabelIcon } from '@/components/order/AddressFormSheet';
 import { PressableScale } from '@/components/ui/PressableScale';
-import { Layout, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { Fonts, Layout, Palette, Radii, Space, Typography } from '@/constants/designTokens';
 import { useAuth } from '@/context/AuthContext';
-import { useLocation } from '@/context/LocationContext';
+import { shortAddress, useDelivery } from '@/context/DeliveryContext';
 import { initials } from '@/lib/format';
 
-/** Zepto/Blinkit-style sticky header: active pin code + pulsing 24-HR SLA indicator. */
+type Status = { label: string; icon: LucideIcon; fg: string; bg: string };
+
+/** One short, literally-true status per delivery state. "By tomorrow" = the 24-hour promise. */
+const STATUS: Record<'ok' | 'outside' | 'paused' | 'no_pin', Status> = {
+  ok: { label: 'By tomorrow', icon: Clock3, fg: Palette.slaSuccess, bg: Palette.slaSoft },
+  outside: { label: 'Not here yet', icon: MapPinOff, fg: Palette.error, bg: Palette.errorSoft },
+  paused: { label: 'Paused', icon: PauseCircle, fg: Palette.error, bg: Palette.errorSoft },
+  no_pin: { label: 'Pin needed', icon: MapPin, fg: Palette.error, bg: Palette.errorSoft },
+};
+
+function StatusPill({ status }: { status: Status }) {
+  const Icon = status.icon;
+  return (
+    <View style={[styles.pill, { backgroundColor: status.bg }]}>
+      <Icon size={12} color={status.fg} strokeWidth={2.6} />
+      <Text style={[styles.pillText, { color: status.fg }]} numberOfLines={1}>
+        {status.label}
+      </Text>
+    </View>
+  );
+}
+
+/** Swiggy-style header: the address name in bold, the address under it, one status pill. */
 export function LocationHeader({ onPressLocation }: { onPressLocation: () => void }) {
-  const { pin, check } = useLocation();
   const { user, status } = useAuth();
-  const live = Boolean(check?.serviceable);
+  const { addresses, selected, delivery } = useDelivery();
+  const loading = status === 'loading' || (status === 'authed' && addresses === null);
+
+  let title: string;
+  let line: string;
+  let pill: Status | null = null;
+  if (status !== 'authed') {
+    title = 'Set delivery address';
+    line = 'Sign in to save your address';
+  } else if (!selected) {
+    title = 'Add delivery address';
+    line = 'Pin your doorstep on the map';
+  } else {
+    title = selected.label;
+    line = shortAddress(selected);
+    pill = STATUS[selected.serviceable ? 'ok' : (delivery?.reason ?? 'no_pin')];
+  }
 
   return (
     <View style={styles.row}>
       <PressableScale
-        accessibilityLabel={pin ? `Delivering to ${pin}. Change pin code` : 'Set delivery pin code'}
+        accessibilityLabel={selected ? `Delivering to ${selected.label}, ${line}. ${pill?.label ?? ''}. Change address` : 'Choose a delivery address'}
         onPress={onPressLocation}
         style={styles.location}
         scaleTo={0.98}>
-        <View style={styles.pinIcon}>
-          <MapPin size={18} color={Palette.primaryBright} strokeWidth={2.5} />
+        <View style={[styles.icon, !selected && styles.iconEmpty]}>
+          {selected ? (
+            <LabelIcon label={selected.label} size={18} color={Palette.primaryBright} strokeWidth={2.4} />
+          ) : (
+            <MapPin size={18} color={Palette.cta} strokeWidth={2.4} />
+          )}
         </View>
-        <View style={styles.locationText}>
-          <View style={styles.slaRow}>
-            {pin ? (
-              live ? (
-                <>
-                  <PulseDot />
-                  <Text style={[styles.sla, { color: Palette.slaSuccess }]}>24-HR SLA ACTIVE</Text>
-                </>
-              ) : (
-                <Text style={[styles.sla, { color: Palette.primaryBright }]}>EXPANDING HERE SOON</Text>
-              )
-            ) : (
-              <Text style={[styles.sla, { color: Palette.cta }]}>SET YOUR LOCATION</Text>
-            )}
-          </View>
-          <View style={styles.pinRow}>
-            <Text style={[styles.pin, Typography.tabularNums]} numberOfLines={1}>
-              {pin ? `${pin}${check?.city ? ` · ${check.zone_name || check.city}` : ''}` : 'Check delivery in your area'}
-            </Text>
-            <ChevronDown size={16} color={Palette.textPrimary} strokeWidth={2.8} />
-          </View>
+        <View style={styles.text}>
+          {loading ? (
+            <>
+              <Skeleton width={110} height={14} />
+              <Skeleton width={180} height={10} style={{ marginTop: Space.xs + 2 }} />
+            </>
+          ) : (
+            <>
+              <View style={styles.titleRow}>
+                <Text style={styles.title} numberOfLines={1}>
+                  {title}
+                </Text>
+                <ChevronDown size={16} color={Palette.textPrimary} strokeWidth={2.8} />
+                {pill ? <StatusPill status={pill} /> : null}
+              </View>
+              <Text style={styles.line} numberOfLines={1}>
+                {line}
+              </Text>
+            </>
+          )}
         </View>
       </PressableScale>
       <PressableScale
@@ -56,7 +97,7 @@ export function LocationHeader({ onPressLocation }: { onPressLocation: () => voi
         {status === 'authed' ? (
           <Text style={styles.avatarText}>{initials(user?.full_name, user?.email)}</Text>
         ) : (
-          <UserRound size={20} color={Palette.textInverse} strokeWidth={2.2} />
+          <UserRound size={20} color={Palette.primary} strokeWidth={2.2} />
         )}
       </PressableScale>
     </View>
@@ -69,10 +110,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Space.md,
     paddingHorizontal: Layout.screenPadding,
-    paddingVertical: Space.sm,
+    paddingTop: Space.sm,
+    paddingBottom: Space.md,
   },
-  location: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Space.sm, minHeight: Layout.minTouchTarget },
-  pinIcon: {
+  location: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Space.md, minHeight: Layout.minTouchTarget },
+  icon: {
     width: 40,
     height: 40,
     borderRadius: Radii.md,
@@ -80,18 +122,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  locationText: { flex: 1 },
-  slaRow: { flexDirection: 'row', alignItems: 'center', gap: Space.xs + 2 },
-  sla: { ...Typography.micro, letterSpacing: 0.8 },
-  pinRow: { flexDirection: 'row', alignItems: 'center', gap: Space.xxs },
-  pin: { ...Typography.cardTitle, fontSize: 16, color: Palette.textPrimary, flexShrink: 1 },
+  iconEmpty: { backgroundColor: Palette.ctaSoft },
+  text: { flex: 1, gap: Space.xxs },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: Space.xs },
+  title: { ...Typography.sectionTitle, fontFamily: Fonts.extrabold, color: Palette.textPrimary, flexShrink: 1 },
+  line: { ...Typography.label, fontFamily: Fonts.medium, color: Palette.textMuted },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Space.xs,
+    marginLeft: Space.xs,
+    paddingHorizontal: Space.sm,
+    paddingVertical: Space.xxs + 1,
+    borderRadius: Radii.pill,
+    flexShrink: 0,
+  },
+  pillText: { ...Typography.caption, fontFamily: Fonts.bold },
   avatar: {
     width: Layout.minTouchTarget,
     height: Layout.minTouchTarget,
     borderRadius: Radii.pill,
-    backgroundColor: Palette.primary,
+    backgroundColor: Palette.primarySoft,
+    borderWidth: 1,
+    borderColor: Palette.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { ...Typography.cardTitle, color: Palette.textInverse },
+  avatarText: { ...Typography.cardTitle, fontFamily: Fonts.extrabold, color: Palette.primary },
 });
