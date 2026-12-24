@@ -61,6 +61,8 @@ export const Palette = {
   onBrandBorder: 'rgba(255, 255, 255, 0.18)',
   inverseMuted: '#C7D2FE',
   ctaSoft: '#FFEDD5',
+  /** Big faded sign-off text at the bottom of home (decorative, never body copy). */
+  watermark: '#C9D0EA',
 
   // Decorative service-tile accents (never used for status semantics)
   accentPink: '#BE185D',
@@ -77,6 +79,8 @@ export const Palette = {
   accentRoseSoft: '#FFE4E6',
   accentCyan: '#0E7490',
   accentCyanSoft: '#CFFAFE',
+  /** Time-of-day icon in the home greeting hero (decorative only). */
+  accentSun: '#FBBF24',
   googleBlue: '#4285F4',
   googleRed: '#EA4335',
   googleYellow: '#FBBC05',
@@ -106,33 +110,42 @@ export const Radii = {
 } as const;
 
 /**
- * Brand typeface: Plus Jakarta Sans (free, Google Fonts) — a geometric grotesque in the same family
- * of feel as the commercial Gilroy used by Swiggy, with a large x-height that stays legible at 12px.
+ * Brand typeface: Figtree (free, Google Fonts, SIL OFL). It is the closest free match to the
+ * friendly geometric sans Blinkit uses (Okra, Zomato's proprietary face, which we may not ship):
+ * double-storey "a", single-storey "g", straight-tailed "y", clean round bowls.
  *
  * Each weight is its own font family. NEVER set `fontWeight` with these families: Android would
  * synthesise a smeared "fake bold" on top of the real weight. Pick a weight via `Fonts.*` instead.
  * Loaded once in `app/_layout.tsx` (`FontAssets`).
  */
 export const Fonts = {
-  regular: 'PlusJakartaSans_400Regular',
-  medium: 'PlusJakartaSans_500Medium',
-  semibold: 'PlusJakartaSans_600SemiBold',
-  bold: 'PlusJakartaSans_700Bold',
-  extrabold: 'PlusJakartaSans_800ExtraBold',
+  regular: 'Figtree_400Regular',
+  medium: 'Figtree_500Medium',
+  semibold: 'Figtree_600SemiBold',
+  bold: 'Figtree_700Bold',
+  extrabold: 'Figtree_800ExtraBold',
 } as const;
 
 /**
- * Type scale (mobile, 8pt rhythm). Headlines use tight leading (~1.15×) and negative tracking;
- * body copy uses ~1.45× leading for comfortable reading. Sentence case everywhere except `micro`.
- *   display 28 · heroTitle 24 · title 20 · sectionTitle 17 · cardTitle 15 · body 15 · label 13 · caption 12 · micro 11
- * Body is 15px (not 14) so paragraphs, bills and inputs read comfortably at arm's length.
+ * Type scale (mobile), sized to match Blinkit's app: section headers 20, card titles 16, body 15,
+ * small print 13. Headlines use tight leading (~1.15×) and negative tracking; body copy ~1.45×.
+ * Sentence case everywhere except `micro`.
+ *   jumbo 36 · display 30 · heroTitle 24 · title 20 · sectionTitle 20 · price 22 · cardTitle 16 · button 16
+ *   body 15 · label 13 · caption 13 · micro 11
  */
 export const Typography = {
   tabularNums: { fontVariant: ['tabular-nums'] } as TextStyle,
+  /** Faded sign-off at the very bottom of home only. */
+  jumbo: {
+    fontFamily: Fonts.extrabold,
+    fontSize: 36,
+    lineHeight: 40,
+    letterSpacing: -1.1,
+  } as TextStyle,
   display: {
     fontFamily: Fonts.extrabold,
-    fontSize: 28,
-    lineHeight: 33,
+    fontSize: 30,
+    lineHeight: 34,
     letterSpacing: -0.8,
   } as TextStyle,
   heroTitle: {
@@ -149,21 +162,21 @@ export const Typography = {
   } as TextStyle,
   price: {
     fontFamily: Fonts.extrabold,
-    fontSize: 20,
-    lineHeight: 24,
+    fontSize: 22,
+    lineHeight: 26,
     letterSpacing: -0.4,
     fontVariant: ['tabular-nums'],
   } as TextStyle,
   sectionTitle: {
     fontFamily: Fonts.bold,
-    fontSize: 17,
-    lineHeight: 22,
+    fontSize: 20,
+    lineHeight: 25,
     letterSpacing: -0.3,
   } as TextStyle,
   cardTitle: {
     fontFamily: Fonts.bold,
-    fontSize: 15,
-    lineHeight: 20,
+    fontSize: 16,
+    lineHeight: 21,
     letterSpacing: -0.15,
   } as TextStyle,
   body: {
@@ -183,14 +196,14 @@ export const Typography = {
   } as TextStyle,
   button: {
     fontFamily: Fonts.bold,
-    fontSize: 15,
+    fontSize: 16,
     lineHeight: 20,
     letterSpacing: 0.1,
   } as TextStyle,
   caption: {
     fontFamily: Fonts.semibold,
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 13,
+    lineHeight: 17,
   } as TextStyle,
   micro: {
     fontFamily: Fonts.bold,
@@ -296,6 +309,12 @@ export const Motion = {
   holdRepeatMs: 90,
   toastDurationMs: 2800,
   resendCooldownSeconds: 60,
+  /** Launch: how long the indigo brand splash holds before the loading screen. */
+  brandHoldMs: 1000,
+  /** Launch: the white "Everything you need…" screen shows at least this long (no flash)… */
+  launchLoaderMinMs: 700,
+  /** …and at most this long, even if the network is slow (home has its own skeletons). */
+  launchLoaderMaxMs: 4000,
 } as const;
 
 /**

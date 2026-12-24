@@ -28,7 +28,7 @@ export const Colors = {
 
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 
-/** Brand typeface (Plus Jakarta Sans) — see `Fonts` in designTokens.ts. */
+/** Brand typeface (Figtree) — see `Fonts` in designTokens.ts. */
 export const Fonts = {
   sans: BrandFonts.regular,
   sansMedium: BrandFonts.medium,

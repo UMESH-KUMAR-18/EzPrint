@@ -16,7 +16,7 @@ look calm, precise and honest, never loud, cluttered or "template-y".
 
 - One job per screen and one primary action, placed in the thumb zone (bottom third).
 - Neutral surfaces (white cards on a cool off-white canvas); colour is reserved for meaning and action.
-- Plus Jakarta Sans only, via `Typography.*` / `Fonts.*` tokens. Clear hierarchy, sentence case.
+- Figtree only, via `Typography.*` / `Fonts.*` tokens. Clear hierarchy, sentence case.
 - Auth and short forms fit one screen without scrolling. Split long forms into steps.
 - Show exactly what things cost, what happens next and how long it takes. Never fake trust signals.
 - Every tap gets feedback: press-scale, haptic, then a loading, success or error state.
@@ -37,8 +37,9 @@ look calm, precise and honest, never loud, cluttered or "template-y".
 weights for headlines and regular weights for body; tight headline leading; sentence case;
 identifier-first login; neutral cards; sticky bottom actions; the delivery promise always visible.
 
-**What we never copy:** their fonts (Gilroy is commercial), logos, brand colours, illustrations or
-screens. EzPrint has its own identity: the **"Swiggy Cobalt"** palette and Plus Jakarta Sans.
+**What we never copy:** their fonts (Gilroy and Blinkit's Okra are commercial/proprietary), logos, brand
+colours, illustrations or screens. We match Blinkit's *type sizes and feel* with a free face instead.
+EzPrint has its own identity: the **"Swiggy Cobalt"** palette, Figtree, and the EzPrint "e" logo.
 
 Sources: Swiggy brand book (swiggy.com/corporate, 2026); Blinkit engineering blog (squircle corners).
 
@@ -46,24 +47,26 @@ Sources: Swiggy brand book (swiggy.com/corporate, 2026); Blinkit engineering blo
 
 ## 2. Typography
 
-- **Font:** Plus Jakarta Sans (`@expo-google-fonts/plus-jakarta-sans`), loaded in `app/_layout.tsx`.
-  It's a free geometric grotesque in the spirit of Gilroy, with a large x-height that stays legible at 12px.
+- **Font:** Figtree (`@expo-google-fonts/figtree`, SIL OFL), loaded in `app/_layout.tsx`.
+  The closest free match to Blinkit's Okra: friendly geometric sans, double-storey "a", single-storey "g".
+  The scale below mirrors Blinkit's sizes (section headers 20, card titles 16, body 15, small print 13).
 - **Weights:** use `Fonts.regular | medium | semibold | bold | extrabold`.
   **Never set `fontWeight`** on text that uses these families: Android renders a smeared fake bold.
 - **Scale** (`Typography.*`, 8pt rhythm):
 
 | Token | Size / line | Weight | Use |
 |---|---|---|---|
-| `display` | 28 / 33 | ExtraBold, −0.8 | Hero headline (auth, splash) |
-| `heroTitle` | 24 / 29 | ExtraBold | Screen title, greeting |
+| `jumbo` | 36 / 40 | ExtraBold, −1.1 | Faded sign-off at the bottom of home only |
+| `display` | 30 / 34 | ExtraBold, −0.8 | Hero headline (auth, splash) |
+| `heroTitle` | 24 / 29 | ExtraBold | Screen title, greeting hero |
 | `title` | 20 / 25 | ExtraBold | Featured card title, sheet title |
-| `price` | 20 / 24 | ExtraBold, tabular | Totals in sticky bars |
-| `sectionTitle` | 17 / 22 | Bold | Section headers |
-| `cardTitle` | 15 / 20 | Bold | Card and list-row titles |
-| `button` | 15 / 20 | Bold | All button labels |
+| `price` | 22 / 26 | ExtraBold, tabular | Totals in sticky bars |
+| `sectionTitle` | 20 / 25 | Bold | Section headers |
+| `cardTitle` | 16 / 21 | Bold | Card and list-row titles |
+| `button` | 16 / 20 | Bold | All button labels |
 | `body` / `bodyStrong` | 15 / 22 | Medium / SemiBold | Paragraphs, bills, inputs (15px for comfortable reading) |
 | `label` | 13 / 18 | SemiBold | Field labels, inline errors |
-| `caption` | 12 / 16 | SemiBold | Metadata, helper text |
+| `caption` | 13 / 17 | SemiBold | Metadata, helper text |
 | `micro` | 11 / 14 | Bold, +0.6, CAPS | Status badges and eyebrow labels only |
 
 - **Minimum size is 11px.** Nothing smaller, ever.
@@ -119,7 +122,7 @@ Proportions: **~70% neutral** (canvas `#F4F6FB` + white surfaces), **~20% ink** 
 | **Bottom sheets** | Size to content, max 90% of the screen height. If a sheet needs more than ~4 fields, it should be a screen. |
 | **Configure / checkout** | Content may scroll, but the price and primary action live in the sticky bottom bar (`Layout.stickyCheckoutBarHeight`), always visible. |
 | **Feeds (home, history)** | Natural scrolling is fine. Put the most important thing (active order, delivery promise) above the fold. |
-| **Home catalogue** | Order: greeting → active order (or "Print it again") → featured service → compact 3-column tiles grouped by `category` ("Everyday prints", "For shops & restaurants") → banners → how it works. Every service must be visible within ~1.5 screens; tiles show icon, name and the server's `price_from` ("from ₹8"). Promotions never sit above the catalogue. |
+| **Home catalogue** | Order: greeting hero (indigo gradient card, `GreetingHero`) → active order (or "Print it again") → featured service → compact 3-column tiles grouped by `category` ("Everyday prints", "For shops & restaurants") → banners → how it works → 3-column trust strip (`TrustStrip`: safe & secure · fast delivery · live cheapest price) → faded sign-off (`Signoff`). Every service must be visible within ~1.5 screens; tiles show icon, name and the server's `price_from` ("from ₹8"). Promotions never sit above the catalogue. |
 
 Keyboard: use a `KeyboardAvoidingView` and keep the focused field and the primary button visible.
 `returnKeyType` moves to the next field or submits. Use `autoComplete` / `textContentType` so password managers and OTP autofill work.
@@ -206,3 +209,15 @@ Keyboard: use a `KeyboardAvoidingView` and keep the focused field and the primar
 6. Prices and counts use tabular numbers. Text ≥ 11px. Sentence case.
 7. Every trust or marketing claim is true today.
 8. `npx tsc --noEmit` and `npx expo lint` pass.
+
+---
+
+## Launch & brand mark
+
+- **Launch sequence** (`app/index.tsx`): indigo brand splash with the mark, held `Motion.brandHoldMs` (1s) →
+  white screen with one muted line, "Everything you need to print, delivered at your doorstep", while the
+  session restores and the catalogue prefetches (`launchLoaderMinMs`–`launchLoaderMaxMs`) → home. No spinners.
+- **Logo:** a rounded tile with a bold Figtree ExtraBold "e" (white tile + indigo "e" on indigo; indigo tile +
+  white "e" on light surfaces). Always use `LogoTile` from `components/ui/BrandLogo`; don't rebuild it per screen.
+  The app icon (`assets/images/icon.png`, source `assets/brand/app-icon.svg`) is the same tile on indigo.
+

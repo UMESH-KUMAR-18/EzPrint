@@ -49,6 +49,7 @@ import Svg, { Path } from 'react-native-svg';
 
 import { OtpInput } from '@/components/auth/OtpInput';
 import { PasswordMeter } from '@/components/auth/PasswordMeter';
+import { LogoTile } from '@/components/ui/BrandLogo';
 import { Button } from '@/components/ui/Button';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { TextField } from '@/components/ui/TextField';
@@ -109,9 +110,7 @@ function GoogleLogo({ size = 20 }: { size?: number }) {
 function BrandMark() {
   return (
     <View style={styles.brandRow}>
-      <View style={styles.logo}>
-        <Text style={styles.logoGlyph}>e</Text>
-      </View>
+      <LogoTile size={34} />
       <Text style={styles.brand}>EzPrint</Text>
     </View>
   );
@@ -858,8 +857,6 @@ const styles = StyleSheet.create({
   },
   trustText: { ...Typography.caption, color: Palette.textInverse },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: Space.sm },
-  logo: { width: 34, height: 34, borderRadius: Radii.sm, backgroundColor: Palette.surface, alignItems: 'center', justifyContent: 'center' },
-  logoGlyph: { fontFamily: Fonts.extrabold, color: Palette.primary, fontSize: 22, lineHeight: 26 },
   brand: { ...Typography.sectionTitle, fontFamily: Fonts.extrabold, color: Palette.textInverse },
 
   /* hero illustration */

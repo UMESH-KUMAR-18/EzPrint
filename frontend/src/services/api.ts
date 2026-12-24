@@ -234,6 +234,13 @@ async function request<T>(
 }
 
 // ----------------------------------------------------------------------------- endpoints
+let servicesCache: Service[] | null = null;
+
+/** The last service list fetched. The launch screen prefetches it so home paints without skeletons. */
+export function cachedServices(): Service[] | null {
+  return servicesCache;
+}
+
 export const api = {
   health: () => request<HealthStatus>('/health'),
   checkLocation: (latitude: number, longitude: number) =>
@@ -241,7 +248,11 @@ export const api = {
   checkPin: (pin: string) =>
     request<PinCodeCheckResult>(`/serviceability/check/${encodeURIComponent(pin.trim())}`),
 
-  services: () => request<Service[]>('/services'),
+  services: () =>
+    request<Service[]>('/services').then((list) => {
+      servicesCache = list;
+      return list;
+    }),
   service: (slug: string) => request<Service>(`/services/${encodeURIComponent(slug)}`),
   banners: (pin?: string | null) =>
     request<Banner[]>(`/banners${pin ? `?pin_code=${encodeURIComponent(pin)}` : ''}`),

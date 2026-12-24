@@ -1,89 +1,140 @@
 import { Redirect } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import Animated, {
-  Easing,
-  FadeIn,
-  useAnimatedStyle,
-  useSharedValue,
-  withDelay,
-  withRepeat,
-  withSequence,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
+import { StyleSheet, View } from 'react-native';
+import Animated, { FadeIn, interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
+import { LogoTile } from '@/components/ui/BrandLogo';
 import { Fonts, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
 import { useAuth } from '@/context/AuthContext';
+import { api } from '@/services/api';
 
-/** Entry gate: branded splash while the saved session is restored, then route. */
+/** Same size the native splash draws the logo at (splash-icon.png × imageWidth), so nothing jumps. */
+const LOGO_SIZE = 84;
+
+/**
+ * Launch sequence, in the spirit of quick-commerce apps:
+ *   1. Indigo brand splash with the EzPrint logo, held for `Motion.brandHoldMs` (1s).
+ *   2. A calm white screen, "Everything you need to print, delivered at your doorstep", while the
+ *      saved session is restored and the catalogue is fetched (so home paints fully, no skeletons).
+ *   3. Home. Guest-first (AGENTS.md §7): sign-in is asked for only at checkout.
+ */
 export default function Index() {
   const { status } = useAuth();
-  const [minTimeDone, setMinTimeDone] = useState(false);
-  const scale = useSharedValue(0.6);
-  const float = useSharedValue(0);
+  const [brandDone, setBrandDone] = useState(false);
+  const [loaderMinDone, setLoaderMinDone] = useState(false);
+  const [dataReady, setDataReady] = useState(false);
+  const markScale = useSharedValue(0.94);
+  const loader = useSharedValue(0); // 0 = brand splash, 1 = white loading screen
 
   useEffect(() => {
     void SplashScreen.hideAsync().catch(() => undefined);
-    scale.set(withSpring(1, Motion.gentleSpring));
-    float.set(
-      withDelay(
-        400,
-        withRepeat(withSequence(withTiming(-6, { duration: 700, easing: Easing.inOut(Easing.quad) }), withTiming(0, { duration: 700, easing: Easing.inOut(Easing.quad) })), -1)
-      )
-    );
-    const t = setTimeout(() => setMinTimeDone(true), 650);
-    return () => clearTimeout(t);
-  }, [float, scale]);
+    markScale.set(withSpring(1, Motion.gentleSpring));
 
-  const logoStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.get() }, { translateY: float.get() }],
+    // Fetch home's catalogue behind the splash. A slow network never traps anyone here: after
+    // `launchLoaderMaxMs` we move on and home shows its own skeletons.
+    let cancelled = false;
+    const cap = new Promise((resolve) => setTimeout(resolve, Motion.brandHoldMs + Motion.launchLoaderMaxMs));
+    void Promise.race([api.services().catch(() => undefined), cap]).then(() => {
+      if (!cancelled) setDataReady(true);
+    });
+
+    const hold = setTimeout(() => {
+      setBrandDone(true);
+      loader.set(withTiming(1, { duration: 280 }));
+    }, Motion.brandHoldMs);
+    const min = setTimeout(() => setLoaderMinDone(true), Motion.brandHoldMs + Motion.launchLoaderMinMs);
+    return () => {
+      cancelled = true;
+      clearTimeout(hold);
+      clearTimeout(min);
+    };
+  }, [loader, markScale]);
+
+  const markStyle = useAnimatedStyle(() => ({ transform: [{ scale: markScale.get() }] }));
+  const loaderStyle = useAnimatedStyle(() => ({ opacity: loader.get() }));
+  const taglineStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: interpolate(loader.get(), [0, 1], [Space.sm, 0]) }],
   }));
 
-  // Guest-first (AGENTS.md §7): everyone lands on home to browse services, upload and see live
-  // prices. Sign-in is asked for only at checkout, never as a wall on first open.
-  if (status !== 'loading' && minTimeDone) {
+  if (brandDone && loaderMinDone && dataReady && status !== 'loading') {
     return <Redirect href="/(tabs)" />;
   }
 
   return (
     <View style={styles.container}>
-      <View style={styles.glow} />
-      <Animated.View style={[styles.logo, logoStyle]}>
-        <Text style={styles.logoGlyph}>e</Text>
+      <StatusBar style={brandDone ? 'dark' : 'light'} />
+      <View style={styles.ringLarge} pointerEvents="none" />
+      <View style={styles.ringSmall} pointerEvents="none" />
+
+      <View style={styles.center}>
+        <Animated.View style={markStyle}>
+          <LogoTile size={LOGO_SIZE} />
+        </Animated.View>
+      </View>
+      {/* Below the logo, absolutely placed so the logo stays exactly where the native splash left it. */}
+      <View style={styles.wordmark} pointerEvents="none">
+        <Animated.Text entering={FadeIn.delay(150)} style={styles.word}>
+          EzPrint
+        </Animated.Text>
+        <Animated.Text entering={FadeIn.delay(320)} style={styles.tag}>
+          Printed tonight. At your door tomorrow.
+        </Animated.Text>
+      </View>
+
+      <Animated.View style={[styles.loader, loaderStyle]} pointerEvents="none">
+        <Animated.Text style={[styles.loaderText, taglineStyle]} accessibilityLiveRegion="polite">
+          Everything you need to print,{'\n'}delivered at your doorstep
+        </Animated.Text>
       </Animated.View>
-      <Animated.Text entering={FadeIn.delay(200)} style={styles.word}>
-        EzPrint
-      </Animated.Text>
-      <Animated.Text entering={FadeIn.delay(400)} style={styles.tag}>
-        Printed tonight. At your door tomorrow.
-      </Animated.Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Palette.primary, alignItems: 'center', justifyContent: 'center', gap: Space.md },
-  glow: {
+  container: { flex: 1, backgroundColor: Palette.primary },
+  center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  ringLarge: {
     position: 'absolute',
-    width: 420,
-    height: 420,
+    width: 520,
+    height: 520,
     borderRadius: Radii.pill,
     borderWidth: 1,
-    borderColor: Palette.primaryBright,
-    top: -120,
-    right: -160,
+    borderColor: Palette.onBrandBorder,
+    top: -220,
+    right: -240,
   },
-  logo: {
-    width: 84,
-    height: 84,
-    borderRadius: Radii.xl,
+  ringSmall: {
+    position: 'absolute',
+    width: 340,
+    height: 340,
+    borderRadius: Radii.pill,
+    borderWidth: 1,
+    borderColor: Palette.onBrandBorder,
+    top: -130,
+    right: -150,
+  },
+  wordmark: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: '50%',
+    marginTop: LOGO_SIZE / 2 + Space.xxl,
+    alignItems: 'center',
+    gap: Space.xs,
+  },
+  word: { ...Typography.display, color: Palette.textInverse },
+  tag: { ...Typography.body, color: Palette.inverseMuted },
+  loader: {
+    ...StyleSheet.absoluteFill,
+    // Entering animations give the wordmark its own layer on web; keep the loader above it.
+    zIndex: 1,
     backgroundColor: Palette.surface,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: Space.section,
   },
-  logoGlyph: { color: Palette.primary, fontSize: 52, lineHeight: 60, fontFamily: Fonts.extrabold },
-  word: { ...Typography.display, color: Palette.textInverse },
-  tag: { ...Typography.body, color: Palette.inverseMuted },
+  // Blinkit-style: one quiet line, regular weight, muted, centred. Nothing spins.
+  loaderText: { ...Typography.title, fontFamily: Fonts.regular, letterSpacing: 0, lineHeight: 28, color: Palette.textMuted, textAlign: 'center' },
 });

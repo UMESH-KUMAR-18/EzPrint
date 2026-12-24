@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {
-    "@expo-google-fonts/plus-jakarta-sans": "^0.4.2",
+    "@expo-google-fonts/figtree": "^0.4.1",
     "@expo/ui": "~58.1.1",
     "expo": "~58.1.2",
     "expo-auth-session": "~58.0.20",

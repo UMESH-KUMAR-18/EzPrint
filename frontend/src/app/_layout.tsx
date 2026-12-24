@@ -1,11 +1,11 @@
 import {
-  PlusJakartaSans_400Regular,
-  PlusJakartaSans_500Medium,
-  PlusJakartaSans_600SemiBold,
-  PlusJakartaSans_700Bold,
-  PlusJakartaSans_800ExtraBold,
+  Figtree_400Regular,
+  Figtree_500Medium,
+  Figtree_600SemiBold,
+  Figtree_700Bold,
+  Figtree_800ExtraBold,
   useFonts,
-} from '@expo-google-fonts/plus-jakarta-sans';
+} from '@expo-google-fonts/figtree';
 import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -24,11 +24,11 @@ void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 /** Keys must match `Fonts` in designTokens.ts. */
 const FontAssets = {
-  [Fonts.regular]: PlusJakartaSans_400Regular,
-  [Fonts.medium]: PlusJakartaSans_500Medium,
-  [Fonts.semibold]: PlusJakartaSans_600SemiBold,
-  [Fonts.bold]: PlusJakartaSans_700Bold,
-  [Fonts.extrabold]: PlusJakartaSans_800ExtraBold,
+  [Fonts.regular]: Figtree_400Regular,
+  [Fonts.medium]: Figtree_500Medium,
+  [Fonts.semibold]: Figtree_600SemiBold,
+  [Fonts.bold]: Figtree_700Bold,
+  [Fonts.extrabold]: Figtree_800ExtraBold,
 };
 
 const theme = {

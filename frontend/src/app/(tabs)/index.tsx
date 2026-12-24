@@ -1,6 +1,5 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
-import { ChevronRight, CloudUpload, LockKeyhole, MapPin, PackageCheck, ReceiptText, RefreshCw, RotateCcw, Route, ShieldCheck, SlidersHorizontal, WifiOff } from 'lucide-react-native';
+import { CloudUpload, MapPin, PackageCheck, RefreshCw, RotateCcw, SlidersHorizontal, WifiOff } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import Animated, {
@@ -15,6 +14,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AddressPickerSheet } from '@/components/delivery/AddressPickerSheet';
 import { DeliveryAlert } from '@/components/delivery/DeliveryBits';
 import { BannerCarousel } from '@/components/home/BannerCarousel';
+import { GreetingHero } from '@/components/home/GreetingHero';
+import { Signoff, TrustStrip } from '@/components/home/HomeFooter';
 import { LocationHeader } from '@/components/home/LocationHeader';
 import { ServiceGrid } from '@/components/home/ServiceGrid';
 import { OrderProgress, SlaCountdown } from '@/components/order/OrderBits';
@@ -26,16 +27,8 @@ import { visualFor } from '@/constants/services';
 import { useAuth } from '@/context/AuthContext';
 import { useDelivery } from '@/context/DeliveryContext';
 import { useToast } from '@/context/ToastContext';
-import { greeting, isActiveOrder, rupees } from '@/lib/format';
-import { api, type Banner, type Order, type Service } from '@/services/api';
-
-/** Only claims the product actually guarantees — trust copy must stay literally true. */
-const PROMISES = [
-  { icon: ShieldCheck, title: 'Secure UPI', text: 'Pay in your own UPI app' },
-  { icon: LockKeyhole, title: 'Private files', text: 'Only used for your order' },
-  { icon: ReceiptText, title: 'No surprises', text: 'Full bill before you pay' },
-  { icon: Route, title: 'Live tracking', text: 'Every step to your door' },
-] as const;
+import { isActiveOrder, rupees } from '@/lib/format';
+import { api, cachedServices, type Banner, type Order, type Service } from '@/services/api';
 
 const STEPS = [
   { icon: CloudUpload, title: 'Upload your files', text: 'PDFs or photos from Files, WhatsApp or Google Drive.' },
@@ -47,14 +40,15 @@ export default function HomeScreen() {
   const { user, status } = useAuth();
   const { addresses, selected, delivery, blocked, refresh: refreshAddresses } = useDelivery();
   const pin = selected?.pin_code ?? null;
-  const [services, setServices] = useState<Service[]>([]);
+  // The launch screen prefetches the catalogue, so home usually paints complete on first frame.
+  const [services, setServices] = useState<Service[]>(() => cachedServices() ?? []);
   const [banners, setBanners] = useState<Banner[]>([]);
   const [activeOrder, setActiveOrder] = useState<Order | null>(null);
   // The latest delivered order, offered as one-tap "Print it again" when nothing is in progress.
   const [lastDelivered, setLastDelivered] = useState<Order | null>(null);
   const [reordering, setReordering] = useState(false);
   const toast = useToast();
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !cachedServices());
   const [bannersLoading, setBannersLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [offline, setOffline] = useState(false);
@@ -100,7 +94,7 @@ export default function HomeScreen() {
   }, [status]);
 
   useEffect(() => {
-    void loadServices();
+    if (!cachedServices()) void loadServices();
   }, [loadServices]);
 
   useEffect(() => {
@@ -153,17 +147,7 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={Palette.primary} colors={[Palette.primary]} />}>
-        <Animated.View entering={FadeInDown.springify()} style={styles.greet}>
-          <Text style={styles.greetSmall}>
-            {greeting()}
-            {firstName ? `, ${firstName}` : ''}
-          </Text>
-          <Text style={styles.greetBig}>What are we printing today?</Text>
-          {/* First-timers get the whole offer in one line; regulars already know it. */}
-          {!activeOrder && !lastDelivered ? (
-            <Text style={styles.greetLine}>Documents, photos, stickers and shop prints, at your door within 24 hours.</Text>
-          ) : null}
-        </Animated.View>
+        <GreetingHero name={firstName} intro={!activeOrder && !lastDelivered} />
 
         {selected && blocked && delivery ? (
           <View style={styles.pad}>
@@ -290,38 +274,8 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        <View style={styles.pad}>
-          <LinearGradient colors={[Palette.primary, Palette.primaryDeep]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.promise}>
-            <View style={styles.promiseGlow} pointerEvents="none" />
-            <Text style={styles.promiseKicker}>THE EZPRINT PROMISE</Text>
-            <Text style={styles.promiseTitle}>Print it tonight.{'\n'}Have it tomorrow.</Text>
-            <View style={styles.promiseGrid}>
-              {PROMISES.map(({ icon: Icon, title, text }) => (
-                <View key={title} style={styles.promiseItem}>
-                  <View style={styles.promiseIcon}>
-                    <Icon size={16} color={Palette.textInverse} strokeWidth={2.4} />
-                  </View>
-                  <Text style={styles.promiseItemTitle}>{title}</Text>
-                  <Text style={styles.promiseItemText}>{text}</Text>
-                </View>
-              ))}
-            </View>
-            <PressableScale accessibilityRole="link" onPress={() => router.push('/help')} style={styles.promiseHelp} scaleTo={0.98}>
-              <Text style={styles.promiseHelpText}>Questions? Talk to us</Text>
-              <ChevronRight size={16} color={Palette.textInverse} strokeWidth={2.6} />
-            </PressableScale>
-          </LinearGradient>
-        </View>
-
-        <View style={styles.signoff}>
-          <View style={styles.brandRow}>
-            <View style={styles.logo}>
-              <Text style={styles.logoGlyph}>e</Text>
-            </View>
-            <Text style={styles.brand}>EzPrint</Text>
-          </View>
-          <Text style={styles.footer}>Made for the night-before, not the night-before-the-night-before.</Text>
-        </View>
+        <TrustStrip services={services} />
+        <Signoff />
       </Animated.ScrollView>
       <AddressPickerSheet visible={sheetOpen} onClose={() => setSheetOpen(false)} />
     </SafeAreaView>
@@ -335,10 +289,6 @@ const styles = StyleSheet.create({
   divider: { height: 1, backgroundColor: Palette.border },
   content: { paddingBottom: Layout.tabBarHeight + Space.section + Space.xl, gap: Space.xl },
   pad: { paddingHorizontal: Layout.screenPadding },
-  greet: { paddingHorizontal: Layout.screenPadding, paddingTop: Space.sm, gap: Space.xxs },
-  greetSmall: { ...Typography.body, color: Palette.textMuted },
-  greetBig: { ...Typography.heroTitle, color: Palette.textPrimary },
-  greetLine: { ...Typography.body, color: Palette.textMuted, marginTop: Space.xs },
   pinPrompt: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -390,31 +340,4 @@ const styles = StyleSheet.create({
   howStep: { ...Typography.micro, color: Palette.primaryBright },
   howTitle: { ...Typography.cardTitle, color: Palette.textPrimary, marginTop: Space.xxs },
   howBody: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textMuted, marginTop: Space.xxs },
-  promise: { borderRadius: Radii.xl, padding: Space.xl, overflow: 'hidden', gap: Space.md },
-  promiseGlow: { position: 'absolute', width: 240, height: 240, borderRadius: Radii.pill, borderWidth: 1, borderColor: Palette.onBrandBorder, right: -80, top: -110 },
-  promiseKicker: { ...Typography.micro, color: Palette.inverseMuted, letterSpacing: 1 },
-  promiseTitle: { ...Typography.title, fontSize: 22, lineHeight: 27, color: Palette.textInverse, marginTop: -Space.xs },
-  promiseGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Space.sm },
-  promiseItem: {
-    width: '48.5%',
-    flexGrow: 1,
-    flexBasis: '45%',
-    padding: Space.md,
-    borderRadius: Radii.md,
-    backgroundColor: Palette.onBrandGlass,
-    borderWidth: 1,
-    borderColor: Palette.onBrandBorder,
-    gap: Space.xxs,
-  },
-  promiseIcon: { width: 30, height: 30, borderRadius: Radii.sm, backgroundColor: Palette.onBrandGlass, alignItems: 'center', justifyContent: 'center', marginBottom: Space.xs },
-  promiseItemTitle: { ...Typography.label, fontFamily: Fonts.bold, color: Palette.textInverse },
-  promiseItemText: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.inverseMuted },
-  promiseHelp: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Space.xs, minHeight: Layout.minTouchTarget, borderRadius: Radii.md, borderWidth: 1, borderColor: Palette.onBrandBorder },
-  promiseHelpText: { ...Typography.label, fontFamily: Fonts.bold, color: Palette.textInverse },
-  signoff: { alignItems: 'center', gap: Space.sm, paddingTop: Space.sm },
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: Space.sm },
-  logo: { width: 26, height: 26, borderRadius: Radii.xs, backgroundColor: Palette.primary, alignItems: 'center', justifyContent: 'center' },
-  logoGlyph: { fontFamily: Fonts.extrabold, color: Palette.textInverse, fontSize: 17, lineHeight: 21 },
-  brand: { ...Typography.sectionTitle, fontFamily: Fonts.extrabold, color: Palette.textPrimary },
-  footer: { ...Typography.caption, color: Palette.textMuted, textAlign: 'center', paddingHorizontal: Space.section, fontFamily: Fonts.medium },
 });
