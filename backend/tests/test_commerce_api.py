@@ -163,7 +163,12 @@ class CommerceApiTests(unittest.TestCase):
         self.assertEqual(
             [s["slug"] for s in services],
             ["document-printing", "project-binding", "photo-printing", "id-photos",
-             "lamination", "polaroids", "stickers", "menus", "labels", "qr-cards"],
+             "lamination", "polaroids", "stickers", "menus", "labels", "qr-cards", "flyers"],
+        )
+        # The dashboard lists only the chosen few; new services (flyers) appear on the Services tab only.
+        self.assertEqual(
+            [s["slug"] for s in services if s["show_on_home"]],
+            ["document-printing", "photo-printing", "id-photos", "stickers", "menus", "labels", "qr-cards"],
         )
         self.assertTrue(all(s["options"] for s in services))
         self.assertTrue(all(s["rate_card"] for s in services))
@@ -174,7 +179,7 @@ class CommerceApiTests(unittest.TestCase):
         self.assertEqual((doc["price_from"], doc["price_unit"]), ("₹2", "per page"))
         self.assertEqual(
             {s["slug"] for s in services if s["category"] == "business"},
-            {"menus", "labels", "qr-cards"},
+            {"menus", "labels", "qr-cards", "flyers"},
         )
 
         seeded = self.client.get("/api/v1/banners").json()
@@ -301,6 +306,20 @@ class CommerceApiTests(unittest.TestCase):
         qr = quote("qr-cards", {"design": "framed", "copies": 3}, [{}, {}])
         self.assertEqual(qr["subtotal"], 6 * 2500 + 2 * 2000)
 
+        # Flyers: default 50 A5 single-sided standard -> 50 x ₹6 = ₹300, free delivery
+        flyers = quote("flyers", {}, [{}])
+        self.assertEqual(flyers["subtotal"], 50 * 600)
+        self.assertEqual(flyers["delivery_fee"], 0)
+        self.assertEqual(flyers["summary"], "50 flyers")
+        # 2 designs x 100 A4 glossy double-sided: (₹10 + 50% back + ₹3 glossy) x 200
+        rich = quote("flyers", {"size": "a4", "sides": "double", "paper": "glossy", "copies": 100},
+                     [{}, {}])
+        self.assertEqual(rich["subtotal"], 200 * (1000 + 500 + 300))
+        self.assertEqual(rich["summary"], "200 flyers · double-sided")
+        too_few = self.client.post("/api/v1/quote", json={
+            "service_slug": "flyers", "preferences": {"copies": 5}, "files": [{}]})
+        self.assertEqual(too_few.status_code, 422)
+
         # Readable option chips, without "None"/"1 per side" noise
         doc = quote("document-printing", {"color": "color", "sides": "double", "copies": 2},
                     [{"page_count": 4}])
@@ -356,6 +375,15 @@ class CommerceApiTests(unittest.TestCase):
         # someone else can't re-order my order
         self.assertEqual(self.client.post(f"/api/v1/orders/{first['id']}/reorder",
                                           headers=self.admin_headers).status_code, 404)
+
+        # Delivering the first order keeps the file, because the open reorder still needs it.
+        from app.models.order import Upload
+        for change in ({"payment_status": "paid"}, {"status": "delivered"}):
+            r = self.client.patch(f"/api/v1/admin/orders/{first['id']}", headers=self.admin_headers,
+                                  json=change)
+            self.assertEqual(r.status_code, 200, r.text)
+        with self.Session() as db:
+            self.assertEqual(db.get(Upload, first["files"][0]["upload_id"]).status, "uploaded")
 
     def test_admin_pricing_change_applies_to_quotes(self) -> None:
         svc = next(s for s in self.client.get("/api/v1/admin/services",
@@ -464,6 +492,26 @@ class CommerceApiTests(unittest.TestCase):
         file_resp = self.client.get(link["url"])
         self.assertEqual(file_resp.status_code, 200)
         self.assertTrue(file_resp.content.startswith(b"%PDF"))
+
+        # "Deleted after delivery": marking the order delivered removes the customer's file.
+        from app.core.storage import local_path
+        from app.models.order import Upload
+        with self.Session() as db:
+            stored = local_path(db.get(Upload, upload["id"]).storage_key)
+        self.assertTrue(stored.exists())
+        delivered = self.client.patch(f"/api/v1/admin/orders/{order['id']}",
+                                      headers=self.admin_headers, json={"status": "delivered"})
+        self.assertEqual(delivered.status_code, 200, delivered.text)
+        self.assertFalse(stored.exists())
+        with self.Session() as db:
+            self.assertEqual(db.get(Upload, upload["id"]).status, "deleted")
+        self.assertEqual(delivered.json()["files"][0]["name"], "notes.pdf")  # history kept
+        gone = self.client.get(f"/api/v1/admin/uploads/{upload['id']}/link", headers=self.admin_headers)
+        self.assertEqual(gone.status_code, 410)
+        self.assertEqual(self.client.get(link["url"]).status_code, 404)
+        again = self.client.post(f"/api/v1/orders/{order['id']}/reorder", headers=self.customer_headers)
+        self.assertEqual(again.status_code, 410)
+        self.assertIn("deleted after delivery", again.json()["detail"])
 
         found = self.client.get("/api/v1/admin/orders?q=" + order["code"],
                                 headers=self.admin_headers).json()

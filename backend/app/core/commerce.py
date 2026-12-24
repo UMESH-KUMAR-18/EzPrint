@@ -26,7 +26,7 @@ from app.core.catalog import (
     upload_kinds_for,
 )
 from app.core.config import settings
-from app.core.storage import MEDIA_DIR
+from app.core.storage import MEDIA_DIR, delete_object
 from app.models.catalog import Banner, Service
 from app.models.order import Order, Upload
 from app.models.pincode import ServiceablePinCode
@@ -44,6 +44,11 @@ ORDER_STATUSES = (
     "cancelled",
 )
 PAYMENT_STATUSES = ("pending", "verifying", "paid", "failed", "refunded")
+# Orders that will never be printed (again): their files are no longer needed by them.
+FINAL_STATUSES = ("delivered", "cancelled")
+FILES_DELETED_MESSAGE = (
+    "Files are deleted after delivery to keep them private. Upload them again to reorder."
+)
 _CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 
 
@@ -67,6 +72,7 @@ def service_out(row: Service) -> ServiceOut:
         rate_card=rate_card(row.slug, row.pricing),
         is_active=row.is_active,
         category=definition.get("category", "everyday"),
+        show_on_home=definition.get("show_on_home", False),
         upload_hint=definition.get("upload_hint"),
         notes_hint=definition.get("notes_hint"),
         upload_prefers=definition.get("upload_prefers"),
@@ -98,6 +104,8 @@ def resolve_upload(db: Session, upload_id: str, user: User | None, kinds: set[st
         raise HTTPException(status_code=422, detail="One of your files couldn't be found.")
     if upload.user_id is not None and (user is None or upload.user_id != user.id):
         raise HTTPException(status_code=403, detail="One of your files belongs to another account.")
+    if upload.status == "deleted":
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail=FILES_DELETED_MESSAGE)
     if upload.status != "uploaded":
         raise HTTPException(status_code=422, detail=f"{upload.filename} hasn't finished uploading.")
     return upload
@@ -143,6 +151,30 @@ def push_status(order: Order, new_status: str, note: str | None = None) -> None:
     history.append({"status": new_status, "at": utc_iso(), "note": note})
     order.status_history = history
     order.status = new_status
+
+
+def purge_delivered_files(db: Session, order: Order) -> int:
+    """Delete a delivered order's files from storage: the "Deleted after delivery" promise.
+
+    A file that another open order still needs (e.g. a reorder placed before delivery) is kept
+    until that order is finished too. The order keeps each file's name and page count for history.
+    Returns how many files were deleted; any storage failure is left as "uploaded" to retry later.
+    """
+    ids = {f.get("upload_id") for f in (order.files or []) if f.get("upload_id")}
+    if not ids:
+        return 0
+    open_orders = db.scalars(
+        select(Order).where(Order.id != order.id, Order.status.not_in(list(FINAL_STATUSES)))
+    )
+    in_use = {f.get("upload_id") for other in open_orders for f in (other.files or [])}
+    deleted = 0
+    for upload in db.scalars(select(Upload).where(Upload.id.in_(list(ids - in_use)))):
+        if upload.status == "deleted":
+            continue
+        if delete_object(upload.storage_key):
+            upload.status = "deleted"
+            deleted += 1
+    return deleted
 
 
 def mark_paid(order: Order, reference: str | None, note: str) -> None:

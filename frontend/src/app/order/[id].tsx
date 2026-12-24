@@ -1,5 +1,5 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { CircleHelp, Clock, FileText, Image as ImageIcon, MapPin, RotateCcw, XCircle } from 'lucide-react-native';
+import { CircleHelp, Clock, FileText, Image as ImageIcon, MapPin, RotateCcw, ShieldCheck, XCircle } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -15,6 +15,7 @@ import { Elevation, Fonts, Layout, Motion, Palette, Radii, Space, Typography } f
 import { visualFor } from '@/constants/services';
 import { useToast } from '@/context/ToastContext';
 import { ORDER_STATUS, formatDateTime, isActiveOrder, rupees, type OrderStatus } from '@/lib/format';
+import { printAgain } from '@/lib/printAgain';
 import { api, type Order } from '@/services/api';
 
 export default function OrderDetailScreen() {
@@ -102,6 +103,12 @@ export default function OrderDetailScreen() {
                   {f.page_count ? <Text style={[styles.meta, Typography.tabularNums]}>{f.page_count} pp</Text> : null}
                 </View>
               ))}
+              {order.status === 'delivered' ? (
+                <View style={styles.deletedRow}>
+                  <ShieldCheck size={14} color={Palette.primaryBright} strokeWidth={2.4} />
+                  <Text style={styles.deletedText}>Deleted after delivery to keep them private</Text>
+                </View>
+              ) : null}
               <View style={styles.chips}>
                 {order.preference_labels
                   ? order.preference_labels.map((label, i) => (
@@ -176,6 +183,11 @@ export default function OrderDetailScreen() {
               icon={<RotateCcw size={18} color={Palette.primary} strokeWidth={2.4} />}
               loading={reordering}
               onPress={() => {
+                // Delivered orders' files are deleted for privacy: same options, upload again.
+                if (order.status === 'delivered') {
+                  printAgain(order);
+                  return;
+                }
                 setReordering(true);
                 api
                   .reorder(order.id)
@@ -184,7 +196,9 @@ export default function OrderDetailScreen() {
                   .finally(() => setReordering(false));
               }}
             />
-            <Text style={styles.reorderNote}>Same files, options and address, at today’s prices.</Text>
+            <Text style={styles.reorderNote}>
+              {order.status === 'delivered' ? 'Same options, at today’s prices. You’ll upload your file again.' : 'Same files, options and address, at today’s prices.'}
+            </Text>
           </Animated.View>
         ) : null}
 
@@ -274,6 +288,8 @@ const styles = StyleSheet.create({
   tlDotActive: { backgroundColor: Palette.primaryBright },
   tlTitle: { ...Typography.body, fontFamily: Fonts.bold, color: Palette.textPrimary },
   helpRow: { flexDirection: 'row', gap: Space.md, justifyContent: 'center' },
+  deletedRow: { flexDirection: 'row', alignItems: 'center', gap: Space.xs },
+  deletedText: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textMuted },
   reorderNote: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textMuted, textAlign: 'center', marginTop: Space.sm },
   help: { flexDirection: 'row', alignItems: 'center', gap: Space.xs, minHeight: Layout.minTouchTarget, paddingHorizontal: Space.md },
   helpText: { ...Typography.body, fontFamily: Fonts.bold, color: Palette.primary },

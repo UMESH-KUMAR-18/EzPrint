@@ -17,7 +17,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as WebBrowser from 'expo-web-browser';
 import { ArrowLeft, Check, Clock3, IndianRupee, Lock, Mail, ShieldCheck } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BackHandler,
   Platform,
@@ -172,12 +172,18 @@ function Hero({ size }: { size: HeroSize }) {
         {size === 'full' || size === 'rich' ? (
           <>
             <Text style={styles.heroSub}>Notes, assignments, photos & more. Order in a minute, pay securely by UPI.</Text>
+            {/* All three promises on one line: one glass bar, split by hairlines. */}
             <View style={styles.trustRow}>
-              {TRUST.map(({ icon: Icon, label }) => (
-                <View key={label} style={styles.trustChip}>
-                  <Icon size={13} color={Palette.textInverse} strokeWidth={2.4} />
-                  <Text style={styles.trustText}>{label}</Text>
-                </View>
+              {TRUST.map(({ icon: Icon, label }, i) => (
+                <Fragment key={label}>
+                  {i > 0 ? <View style={styles.trustDivider} /> : null}
+                  <View style={styles.trustChip}>
+                    <Icon size={12} color={Palette.textInverse} strokeWidth={2.4} />
+                    <Text style={styles.trustText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+                      {label}
+                    </Text>
+                  </View>
+                </Fragment>
               ))}
             </View>
           </>
@@ -815,7 +821,7 @@ export default function AuthScreen() {
             {step === 'email' ? (
               <View style={styles.trustFoot}>
                 <Lock size={12} color={Palette.textMuted} strokeWidth={2.4} />
-                <Text style={styles.trustFootText}>Private by default. Files are only used for your order.</Text>
+                <Text style={styles.trustFootText}>Private by default. Deleted after delivery.</Text>
               </View>
             ) : null}
           </ScrollView>
@@ -843,19 +849,22 @@ const styles = StyleSheet.create({
   heroCopy: { gap: Space.sm, maxWidth: 360 },
   heroTitle: { ...Typography.display, color: Palette.textInverse },
   heroSub: { ...Typography.body, color: Palette.inverseMuted, maxWidth: '78%' },
-  trustRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Space.xs + 2, marginTop: Space.sm },
-  trustChip: {
+  trustRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Space.xs,
-    paddingHorizontal: Space.sm + 2,
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    marginTop: Space.sm,
     paddingVertical: Space.xs + 2,
+    paddingHorizontal: Space.xxs,
     borderRadius: Radii.pill,
     backgroundColor: Palette.onBrandGlass,
     borderWidth: 1,
     borderColor: Palette.onBrandBorder,
   },
-  trustText: { ...Typography.caption, color: Palette.textInverse },
+  trustChip: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Space.xs, paddingHorizontal: Space.sm - 2 },
+  trustDivider: { width: 1, height: Space.md + 2, backgroundColor: Palette.onBrandBorder },
+  trustText: { ...Typography.chip, color: Palette.textInverse, flexShrink: 1 },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: Space.sm },
   brand: { ...Typography.sectionTitle, fontFamily: Fonts.extrabold, color: Palette.textInverse },
 

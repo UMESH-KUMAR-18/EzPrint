@@ -49,11 +49,11 @@ function faqs(maxMb: number) {
     },
     {
       q: 'How do I order the same thing again?',
-      a: 'Open a past order and tap “Order again”. We reuse the same files, options and address, priced at today’s rates.',
+      a: 'Open a past order and tap “Order again”. We keep the same options, priced at today’s rates. Files are deleted after delivery, so you’ll upload yours again.',
     },
     {
       q: 'Are my files private?',
-      a: 'Yes. Your files are stored privately, and only you and our print team can open them.',
+      a: 'Yes. Your files are stored privately, only you and our print team can open them, and they’re deleted as soon as your order is delivered.',
     },
   ];
 }

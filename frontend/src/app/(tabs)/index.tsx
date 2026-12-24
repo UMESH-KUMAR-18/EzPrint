@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { CloudUpload, MapPin, PackageCheck, RefreshCw, RotateCcw, SlidersHorizontal, WifiOff } from 'lucide-react-native';
+import { ChevronRight, CloudUpload, MapPin, PackageCheck, RefreshCw, RotateCcw, SlidersHorizontal, WifiOff } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import Animated, {
@@ -26,8 +26,8 @@ import { Elevation, Fonts, Layout, Motion, Palette, Radii, Space, Typography } f
 import { visualFor } from '@/constants/services';
 import { useAuth } from '@/context/AuthContext';
 import { useDelivery } from '@/context/DeliveryContext';
-import { useToast } from '@/context/ToastContext';
 import { isActiveOrder, rupees } from '@/lib/format';
+import { printAgain } from '@/lib/printAgain';
 import { api, cachedServices, type Banner, type Order, type Service } from '@/services/api';
 
 const STEPS = [
@@ -44,10 +44,8 @@ export default function HomeScreen() {
   const [services, setServices] = useState<Service[]>(() => cachedServices() ?? []);
   const [banners, setBanners] = useState<Banner[]>([]);
   const [activeOrder, setActiveOrder] = useState<Order | null>(null);
-  // The latest delivered order, offered as one-tap "Print it again" when nothing is in progress.
+  // The latest delivered order, offered as "Print it again" (same options) when nothing is in progress.
   const [lastDelivered, setLastDelivered] = useState<Order | null>(null);
-  const [reordering, setReordering] = useState(false);
-  const toast = useToast();
   const [loading, setLoading] = useState(() => !cachedServices());
   const [bannersLoading, setBannersLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -125,15 +123,6 @@ export default function HomeScreen() {
   }));
 
   const firstName = user?.full_name?.split(' ')[0];
-
-  const reorder = (order: Order) => {
-    setReordering(true);
-    api
-      .reorder(order.id)
-      .then((next) => router.push({ pathname: '/payment/[id]', params: { id: String(next.id) } }))
-      .catch((e: unknown) => toast.show(e instanceof Error ? e.message : 'Could not reorder', 'error'))
-      .finally(() => setReordering(false));
-  };
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -221,17 +210,26 @@ export default function HomeScreen() {
                 label="Reorder"
                 variant="ghost"
                 size="md"
-                loading={reordering}
-                accessibilityLabel={`Reorder ${lastDelivered.service_name} with the same files and options`}
+                accessibilityLabel={`Reorder ${lastDelivered.service_name} with the same options`}
                 icon={<RotateCcw size={16} color={Palette.primary} strokeWidth={2.4} />}
-                onPress={() => reorder(lastDelivered)}
+                onPress={() => printAgain(lastDelivered)}
               />
             </PressableScale>
           </Animated.View>
         ) : null}
 
         <View style={styles.pad}>
-          <SectionTitle title="Print anything" />
+          <SectionTitle
+            title="Print anything"
+            action={
+              services.length ? (
+                <PressableScale accessibilityRole="link" accessibilityLabel="See all services" onPress={() => router.navigate('/services')} style={styles.seeAllLink} scaleTo={0.95}>
+                  <Text style={styles.seeAllLinkText}>See all</Text>
+                  <ChevronRight size={16} color={Palette.primaryBright} strokeWidth={2.6} />
+                </PressableScale>
+              ) : null
+            }
+          />
           {offline && !services.length ? (
             <View style={styles.offline}>
               <WifiOff size={28} color={Palette.textMuted} />
@@ -289,6 +287,8 @@ const styles = StyleSheet.create({
   divider: { height: 1, backgroundColor: Palette.border },
   content: { paddingBottom: Layout.tabBarHeight + Space.section + Space.xl, gap: Space.xl },
   pad: { paddingHorizontal: Layout.screenPadding },
+  seeAllLink: { flexDirection: 'row', alignItems: 'center', gap: Space.xxs, minHeight: Layout.minTouchTarget, paddingLeft: Space.sm },
+  seeAllLinkText: { ...Typography.label, fontFamily: Fonts.bold, color: Palette.primaryBright },
   pinPrompt: {
     flexDirection: 'row',
     alignItems: 'center',

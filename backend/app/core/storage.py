@@ -167,7 +167,8 @@ def presigned_download_url(storage_key: str) -> str | None:
     )
 
 
-def delete_object(storage_key: str) -> None:
+def delete_object(storage_key: str) -> bool:
+    """Remove a stored file. Returns False (and logs) if storage refused, so callers can retry."""
     try:
         if settings.uses_cloud_storage:
             _s3_client().delete_object(Bucket=settings.CLOUD_STORAGE_BUCKET, Key=storage_key)
@@ -175,5 +176,7 @@ def delete_object(storage_key: str) -> None:
             path = local_path(storage_key)
             if path.exists():
                 path.unlink()
+        return True
     except Exception as exc:  # noqa: BLE001
         logger.warning("Could not delete %s (%s)", storage_key, exc.__class__.__name__)
+        return False

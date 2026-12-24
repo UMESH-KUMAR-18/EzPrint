@@ -23,6 +23,8 @@ class ServiceOut(BaseModel):
     is_active: bool
     # Home-screen section and order-screen copy (see catalog.SERVICE_DEFINITIONS).
     category: Literal["everyday", "business"] = "everyday"
+    # Listed on the home dashboard; every service is always listed on the Services tab.
+    show_on_home: bool = False
     upload_hint: str | None = None
     notes_hint: str | None = None
     upload_prefers: Literal["pdf", "image"] | None = None

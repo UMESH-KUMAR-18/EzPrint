@@ -12,6 +12,7 @@ import {
   ImagePlus,
   IndianRupee,
   Plus,
+  RotateCcw,
   RotateCw,
   Truck,
   Upload,
@@ -66,8 +67,34 @@ function ProgressBar({ progress }: { progress: number }) {
   );
 }
 
+/**
+ * Starting options: the service defaults, overlaid with a previous order's choices when the
+ * customer taps "Print it again" (only values that are still valid for the service today).
+ */
+function startingPrefs(service: Service, preset?: string): Record<string, string | number> {
+  const prefs: Record<string, string | number> = Object.fromEntries(service.options.map((o) => [o.key, o.default]));
+  if (!preset) return prefs;
+  let saved: Record<string, unknown>;
+  try {
+    saved = JSON.parse(preset) as Record<string, unknown>;
+  } catch {
+    return prefs;
+  }
+  for (const o of service.options) {
+    const value = saved[o.key];
+    if (value === undefined || value === null) continue;
+    if (o.type === 'choice' && o.choices?.some((c) => c.value === String(value))) prefs[o.key] = String(value);
+    if (o.type === 'stepper') {
+      const n = Number(value);
+      if (Number.isInteger(n) && n >= (o.min ?? 1) && n <= (o.max ?? n)) prefs[o.key] = n;
+    }
+  }
+  return prefs;
+}
+
 export default function ServiceScreen() {
-  const { slug } = useLocalSearchParams<{ slug: string }>();
+  // `prefs` + `from`: "Print it again" from a delivered order (files are deleted after delivery).
+  const { slug, prefs: presetParam, from } = useLocalSearchParams<{ slug: string; prefs?: string; from?: string }>();
   const toast = useToast();
   const insets = useSafeAreaInsets();
   const { setDraft } = useOrderDraft();
@@ -91,10 +118,10 @@ export default function ServiceScreen() {
         .then((s) => {
           setService(s);
           setLoadError(null);
-          setPrefs(Object.fromEntries(s.options.map((o) => [o.key, o.default])));
+          setPrefs(startingPrefs(s, presetParam));
         })
         .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : 'Could not load this service.')),
-    [slug]
+    [slug, presetParam]
   );
 
   useEffect(() => {
@@ -263,6 +290,16 @@ export default function ServiceScreen() {
               onChange={() => setAddressSheet(true)}
               onPin={() => router.push({ pathname: '/location-picker', params: { addressId: String(selected.id) } })}
             />
+          ) : null}
+
+          {from && needsFiles && !files.length ? (
+            <Animated.View entering={FadeIn} style={styles.againNote}>
+              <RotateCcw size={18} color={Palette.primaryBright} strokeWidth={2.4} />
+              <View style={styles.flex}>
+                <Text style={styles.againTitle}>Same options as order #{from}</Text>
+                <Text style={styles.againText}>Upload your file again. We delete files after delivery to keep them private.</Text>
+              </View>
+            </Animated.View>
           ) : null}
 
           {/* ------------- upload ------------- */}
@@ -537,6 +574,18 @@ export default function ServiceScreen() {
 }
 
 const styles = StyleSheet.create({
+  againNote: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Space.md,
+    padding: Space.lg,
+    borderRadius: Radii.lg,
+    backgroundColor: Palette.primarySoft,
+    borderWidth: 1,
+    borderColor: Palette.borderStrong,
+  },
+  againTitle: { ...Typography.cardTitle, color: Palette.textPrimary },
+  againText: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textSecondary, marginTop: Space.xxs },
   safe: { flex: 1, backgroundColor: Palette.canvas },
   flex: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Space.md, padding: Space.xxl },

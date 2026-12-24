@@ -205,6 +205,12 @@ export const Typography = {
     fontSize: 13,
     lineHeight: 17,
   } as TextStyle,
+  /** Compact chips that must share one line (auth trust bar). */
+  chip: {
+    fontFamily: Fonts.semibold,
+    fontSize: 12,
+    lineHeight: 16,
+  } as TextStyle,
   micro: {
     fontFamily: Fonts.bold,
     fontSize: 11,

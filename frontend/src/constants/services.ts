@@ -4,6 +4,7 @@ import {
   FileText,
   Image as ImageIcon,
   Layers,
+  Megaphone,
   QrCode,
   SquareUser,
   Sticker,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react-native';
 
 import { Palette } from '@/constants/designTokens';
+import type { Service } from '@/services/api';
 
 export interface ServiceVisual {
   icon: LucideIcon;
@@ -32,6 +34,7 @@ export const SERVICE_VISUALS: Record<string, ServiceVisual> = {
   menus: { icon: UtensilsCrossed, ink: Palette.accentRose, tint: Palette.accentRoseSoft },
   labels: { icon: Tags, ink: Palette.accentSlate, tint: Palette.accentSlateSoft },
   'qr-cards': { icon: QrCode, ink: Palette.accentCyan, tint: Palette.accentCyanSoft },
+  flyers: { icon: Megaphone, ink: Palette.accentViolet, tint: Palette.accentVioletSoft },
 };
 
 export const FALLBACK_VISUAL: ServiceVisual = {
@@ -42,4 +45,33 @@ export const FALLBACK_VISUAL: ServiceVisual = {
 
 export function visualFor(slug: string): ServiceVisual {
   return SERVICE_VISUALS[slug] ?? FALLBACK_VISUAL;
+}
+
+/** Sections, in order, shared by the home dashboard and the Services tab. */
+export const SERVICE_GROUPS = [
+  { key: 'everyday', title: 'Everyday prints', short: 'Everyday' },
+  { key: 'business', title: 'For shops & restaurants', short: 'For business' },
+] as const;
+
+export function groupOf(service: Service): (typeof SERVICE_GROUPS)[number]['key'] {
+  return service.category ?? 'everyday';
+}
+
+/**
+ * The few services the dashboard shows. The server decides (`show_on_home`), so adding a new
+ * service only adds it to the Services tab. Older servers without the flag: show everything.
+ */
+export function homeServices(services: Service[]): Service[] {
+  if (!services.some((s) => s.show_on_home !== undefined)) return services;
+  return services.filter((s) => s.show_on_home);
+}
+
+/**
+ * "from ₹2 per page": the server computes the true cheapest orderable item from live rates.
+ * Older servers without it fall back to the first rate-card line, shown exactly as written.
+ */
+export function priceText(service: Service): string {
+  if (service.price_from) return `from ${service.price_from}${service.price_unit ? ` ${service.price_unit}` : ''}`;
+  const rate = service.rate_card[0];
+  return rate ? `${rate.label} · ${rate.value}` : '';
 }

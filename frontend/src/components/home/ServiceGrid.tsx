@@ -1,26 +1,16 @@
 import { router } from 'expo-router';
-import { Store, Upload } from 'lucide-react-native';
+import { ChevronRight, LayoutGrid, Store, Upload } from 'lucide-react-native';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Elevation, Fonts, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
-import { visualFor } from '@/constants/services';
+import { groupOf, homeServices, priceText, SERVICE_GROUPS, visualFor } from '@/constants/services';
 import type { Service } from '@/services/api';
 
 function open(service: Service) {
   router.push({ pathname: '/service/[slug]', params: { slug: service.slug } });
-}
-
-/**
- * "from ₹2 per page": the server computes the true cheapest orderable item from live rates.
- * Older servers without it fall back to the first rate-card line, shown exactly as written.
- */
-function priceText(service: Service): string {
-  if (service.price_from) return `from ${service.price_from}${service.price_unit ? ` ${service.price_unit}` : ''}`;
-  const rate = service.rate_card[0];
-  return rate ? `${rate.label} · ${rate.value}` : '';
 }
 
 function Badge({ label }: { label: string }) {
@@ -123,11 +113,28 @@ function TileRows({ items, columns, offset }: { items: Service[]; columns: numbe
   );
 }
 
-const GROUPS = [
-  { key: 'everyday', title: 'Everyday prints', text: null },
-  { key: 'business', title: 'For shops & restaurants', text: 'Menus, QR cards and labels for your counter, with the same 24-hour delivery.' },
-] as const;
+/** The way into the full catalogue, so the dashboard stays short however many services we add. */
+function SeeAll({ count }: { count: number }) {
+  return (
+    <PressableScale
+      accessibilityRole="button"
+      accessibilityLabel={`See all ${count} services`}
+      onPress={() => router.navigate('/services')}
+      style={styles.seeAll}
+      scaleTo={0.98}>
+      <View style={styles.seeAllIcon}>
+        <LayoutGrid size={20} color={Palette.primaryBright} strokeWidth={2.2} />
+      </View>
+      <View style={styles.seeAllText}>
+        <Text style={styles.seeAllTitle}>See all services</Text>
+        <Text style={[styles.seeAllSub, Typography.tabularNums]}>All {count} services, with prices</Text>
+      </View>
+      <ChevronRight size={20} color={Palette.primaryBright} strokeWidth={2.4} />
+    </PressableScale>
+  );
+}
 
+/** Home dashboard: the featured service, a few hand-picked tiles per section, then "See all". */
 export function ServiceGrid({ services, loading }: { services: Service[]; loading: boolean }) {
   const { width } = useWindowDimensions();
   const columns = width >= 600 ? 4 : 3;
@@ -147,11 +154,11 @@ export function ServiceGrid({ services, loading }: { services: Service[]; loadin
     );
   }
 
-  const [featured, ...rest] = services;
+  const [featured, ...rest] = homeServices(services);
   if (!featured) return null;
-  const groups = GROUPS.map((g) => ({
+  const groups = SERVICE_GROUPS.map((g) => ({
     ...g,
-    items: rest.filter((s) => (s.category ?? 'everyday') === g.key),
+    items: rest.filter((s) => groupOf(s) === g.key),
   })).filter((g) => g.items.length > 0);
   // Section heads only earn their space when there is more than one section.
   const showHeads = groups.length > 1;
@@ -171,13 +178,13 @@ export function ServiceGrid({ services, loading }: { services: Service[]; loadin
                   {g.key === 'business' ? <Store size={16} color={Palette.textSecondary} strokeWidth={2.4} /> : null}
                   <Text style={styles.groupTitle}>{g.title}</Text>
                 </View>
-                {g.text ? <Text style={styles.groupText}>{g.text}</Text> : null}
               </View>
             ) : null}
             <TileRows items={g.items} columns={columns} offset={start} />
           </View>
         );
       })}
+      <SeeAll count={services.length} />
     </View>
   );
 }
@@ -188,7 +195,21 @@ const styles = StyleSheet.create({
   groupHead: { gap: Space.xxs, marginTop: Space.xs },
   groupTitleRow: { flexDirection: 'row', alignItems: 'center', gap: Space.xs },
   groupTitle: { ...Typography.cardTitle, color: Palette.textSecondary },
-  groupText: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textMuted },
+  seeAll: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Space.md,
+    padding: Space.md,
+    paddingLeft: Space.lg,
+    borderRadius: Radii.lg,
+    backgroundColor: Palette.surface,
+    borderWidth: 1,
+    borderColor: Palette.borderStrong,
+  },
+  seeAllIcon: { width: 40, height: 40, borderRadius: Radii.md, backgroundColor: Palette.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  seeAllText: { flex: 1, gap: Space.xxs },
+  seeAllTitle: { ...Typography.cardTitle, color: Palette.primary },
+  seeAllSub: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textMuted },
   rows: { gap: Space.md },
   row: { flexDirection: 'row', gap: Space.md },
   cell: { flex: 1 },

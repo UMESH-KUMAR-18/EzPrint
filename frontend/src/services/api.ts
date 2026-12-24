@@ -67,6 +67,8 @@ export interface Service {
   is_active: boolean;
   /** Home-screen section: everyday prints, or prints for shops & restaurants. */
   category?: 'everyday' | 'business';
+  /** Listed on the home dashboard. Every service is always on the Services tab. */
+  show_on_home?: boolean;
   /** One line under the upload button. */
   upload_hint?: string | null;
   /** Placeholder for the printer-instructions box. */

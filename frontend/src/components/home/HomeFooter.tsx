@@ -24,13 +24,14 @@ function cheapestFrom(services: Service[]): string | null {
 type TrustItem = { icon: LucideIcon; title: string; text: string };
 
 /**
- * Three promises in one row. Trust copy must stay literally true: files are only used for the
- * order, the SLA is 24 hours, and the price is the live cheapest rate from the server.
+ * Three promises in one row. Trust copy must stay literally true: the server deletes files when an
+ * order is delivered (commerce.purge_delivered_files), the SLA is 24 hours, and the price is the
+ * live cheapest rate from the server.
  */
 export function TrustStrip({ services }: { services: Service[] }) {
   const from = cheapestFrom(services);
   const items: TrustItem[] = [
-    { icon: ShieldCheck, title: 'Safe & secure', text: 'Files used only for your order' },
+    { icon: ShieldCheck, title: 'Safe & secure', text: 'Files deleted after delivery' },
     { icon: Zap, title: 'Fast delivery', text: 'At your door within 24 hours' },
     { icon: BadgeIndianRupee, title: 'Low prices', text: from ? `Prints starting at ${from}` : 'Full bill before you pay' },
   ];

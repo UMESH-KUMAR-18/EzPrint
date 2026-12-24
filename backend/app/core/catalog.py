@@ -4,7 +4,8 @@ The catalogue mirrors what the shop can physically produce with its equipment:
 
 * B&W laser printer   → document / project printing
 * Colour printer      → colour & mixed documents, photos, ID photos, polaroids,
-                        stickers & labels (on sticker paper / pre-cut label sheets), menus, QR cards
+                        stickers & labels (on sticker paper / pre-cut label sheets), menus, QR cards,
+                        flyers
 * Lamination machine  → Print & Laminate, laminated photos, project covers, menus, QR cards,
                         waterproof stickers
 * Spiral binder       → spiral-bound documents and project/thesis binding
@@ -84,7 +85,9 @@ _DELIVERY = {"delivery_fee": 29, "free_delivery_above": 199}
 CATEGORIES = ("everyday", "business")
 
 # Every definition may also carry customer-facing copy for the order screen:
-#   category       – "everyday" | "business" (home-screen section)
+#   category       – "everyday" | "business" (section on the home and Services screens)
+#   show_on_home   – listed on the home dashboard (default False). Every active service is always
+#                    on the Services tab, so adding a service never crowds the dashboard.
 #   upload_hint    – one line under the upload button
 #   notes_hint     – placeholder for the "Instructions for the printer" box
 #   upload_prefers – "pdf" | "image": which picker is the big button when both are accepted
@@ -99,6 +102,7 @@ SERVICE_DEFINITIONS: list[dict[str, Any]] = [
         "max_files": 10,
         "sort_order": 1,
         "category": "everyday",
+        "show_on_home": True,
         "upload_hint": "From Files, WhatsApp or Google Drive · up to 50 MB",
         "notes_hint": "e.g. Colour on pages 1, 5 and 9",
         "options": [
@@ -130,6 +134,7 @@ SERVICE_DEFINITIONS: list[dict[str, Any]] = [
         "max_files": 3,
         "sort_order": 2,
         "category": "everyday",
+        "show_on_home": False,
         "upload_hint": "Your final PDF · cover page first · up to 50 MB",
         "notes_hint": "e.g. Colour on pages 1–3, binding on the left edge",
         "options": [
@@ -160,6 +165,7 @@ SERVICE_DEFINITIONS: list[dict[str, Any]] = [
         "max_files": 30,
         "sort_order": 3,
         "category": "everyday",
+        "show_on_home": True,
         "upload_hint": "Up to 30 photos · JPG, PNG or HEIC",
         "notes_hint": "e.g. Crop photo 3 to fit, no borders",
         "options": [
@@ -188,6 +194,7 @@ SERVICE_DEFINITIONS: list[dict[str, Any]] = [
         "max_files": 1,
         "sort_order": 4,
         "category": "everyday",
+        "show_on_home": True,
         "upload_hint": "A clear, front-facing photo with even lighting",
         "notes_hint": "e.g. Name and date under the photo",
         "options": [
@@ -216,6 +223,7 @@ SERVICE_DEFINITIONS: list[dict[str, Any]] = [
         "max_files": 10,
         "sort_order": 5,
         "category": "everyday",
+        "show_on_home": False,
         "upload_hint": "PDF, JPG or PNG · scans and phone photos work great",
         "notes_hint": "e.g. Print the marksheet only, not page 2",
         "upload_prefers": "pdf",
@@ -243,6 +251,7 @@ SERVICE_DEFINITIONS: list[dict[str, Any]] = [
         "max_files": 30,
         "sort_order": 6,
         "category": "everyday",
+        "show_on_home": False,
         "upload_hint": "Up to 30 photos · square-ish shots look best",
         "notes_hint": "e.g. Write “Goa ’26” on the frame of photo 1",
         "options": [
@@ -269,6 +278,7 @@ SERVICE_DEFINITIONS: list[dict[str, Any]] = [
         "max_files": 20,
         "sort_order": 7,
         "category": "everyday",
+        "show_on_home": True,
         "upload_hint": "One design per file · PNG with a transparent background works best",
         "notes_hint": "e.g. 10 of design 1, 5 of design 2",
         "upload_prefers": "image",
@@ -299,6 +309,7 @@ SERVICE_DEFINITIONS: list[dict[str, Any]] = [
         "max_files": 3,
         "sort_order": 8,
         "category": "business",
+        "show_on_home": True,
         "upload_hint": "Your menu as a PDF (best) or photos of each page",
         "notes_hint": "e.g. Page 1 on the front, page 2 on the back",
         "upload_prefers": "pdf",
@@ -327,6 +338,7 @@ SERVICE_DEFINITIONS: list[dict[str, Any]] = [
         "max_files": 5,
         "sort_order": 9,
         "category": "business",
+        "show_on_home": True,
         "upload_hint": "One label design per file · we repeat it to fill the sheet",
         "notes_hint": "e.g. Leave the bottom row blank",
         "upload_prefers": "image",
@@ -352,6 +364,7 @@ SERVICE_DEFINITIONS: list[dict[str, Any]] = [
         "max_files": 5,
         "sort_order": 10,
         "category": "business",
+        "show_on_home": True,
         "upload_hint": "A screenshot of your UPI or menu QR, or your ready design",
         "notes_hint": "e.g. Shop name “Chai Point” and “Scan to pay” under the QR",
         "upload_prefers": "image",
@@ -368,6 +381,38 @@ SERVICE_DEFINITIONS: list[dict[str, Any]] = [
             "card_a5": 35,
             "card_a4": 50,
             "frame_per_design": 20,
+            **_DELIVERY,
+        },
+    },
+    {
+        "slug": "flyers",
+        "name": "Flyers",
+        "tagline": "Colour flyers & pamphlets for events, offers and shop launches",
+        "upload_kind": "any",
+        "badge": "New",
+        "max_files": 3,
+        "sort_order": 11,
+        "category": "business",
+        "show_on_home": False,
+        "upload_hint": "One design per file · for double-sided, a 2-page PDF (front, then back)",
+        "notes_hint": "e.g. Fold in half, or leave a white border",
+        "upload_prefers": "pdf",
+        "options": [
+            _choice("size", "Flyer size",
+                    [("a6", "A6", "Postcard"), ("a5", "A5", "Half page"), ("a4", "A4", "Full page")], "a5"),
+            _choice("sides", "Sides",
+                    [("single", "Single-sided", None), ("double", "Double-sided", "Front & back")], "single"),
+            _choice("paper", "Paper",
+                    [("standard", "Standard", "Everyday paper"), ("glossy", "Glossy", "Thick & shiny")],
+                    "standard"),
+            _stepper("copies", "Copies of each design", 50, 10, 2000, step=10, unit="copy"),
+        ],
+        "pricing": {
+            "flyer_a6": 4,
+            "flyer_a5": 6,
+            "flyer_a4": 10,
+            "back_side_pct": 50,
+            "glossy_per_flyer": 3,
             **_DELIVERY,
         },
     },
@@ -615,6 +660,20 @@ def compute_quote(
             lines.append({"label": f"Scan frame design × {designs}",
                           "amount": _paise(rates["frame_per_design"]) * designs})
         summary = _plural(count, "QR card")
+    elif slug == "flyers":
+        designs = len(files)
+        count = designs * p["copies"]
+        size = p["size"].upper()
+        double = p["sides"] == "double"
+        rate = _paise(rates[f"flyer_{p['size']}"])
+        lines.append({"label": f"{count} × {size} colour flyers", "amount": rate * count})
+        if double:
+            back = int(round(rate * float(rates["back_side_pct"]) / 100))
+            lines.append({"label": f"Back side × {count}", "amount": back * count})
+        if p["paper"] == "glossy":
+            lines.append({"label": f"Glossy paper × {count}",
+                          "amount": _paise(rates["glossy_per_flyer"]) * count})
+        summary = f"{_plural(count, 'flyer')}{' · double-sided' if double else ''}"
     else:  # pragma: no cover - guarded by normalize_preferences
         raise QuoteError("Unknown service.")
 
@@ -695,6 +754,13 @@ def rate_card(slug: str, pricing: dict[str, Any] | None) -> list[dict[str, str]]
             ("Wall poster", L(r["card_a4"])),
             ("Scan frame", f"+{L(r['frame_per_design'])}/design"),
         ],
+        "flyers": lambda: [
+            ("A6", f"{L(r['flyer_a6'])} each"),
+            ("A5", f"{L(r['flyer_a5'])} each"),
+            ("A4", f"{L(r['flyer_a4'])} each"),
+            ("Double-sided", f"+{r['back_side_pct']:g}%"),
+            ("Glossy paper", f"+{L(r['glossy_per_flyer'])} each"),
+        ],
     }
     items = [{"label": label, "value": value} for label, value in cards.get(slug, list)()]
     if r.get("free_delivery_above"):
@@ -723,6 +789,7 @@ def starting_price(slug: str, pricing: dict[str, Any] | None) -> tuple[str, str]
         "menus": lambda: (min(r["print_a4"], r["print_a5"]), "per page"),
         "labels": lambda: (min(r["sheet_color"], r["sheet_bw"]), "per sheet"),
         "qr-cards": lambda: (min(r["card_a6"], r["card_a5"], r["card_a4"]), "per card"),
+        "flyers": lambda: (min(r["flyer_a6"], r["flyer_a5"], r["flyer_a4"]), "per flyer"),
     }
     entry = table.get(slug)
     if not entry:

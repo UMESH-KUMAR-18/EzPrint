@@ -1,5 +1,5 @@
 import { Tabs, type BottomTabBarProps } from 'expo-router/tabs';
-import { House, ReceiptText, UserRound, type LucideIcon } from 'lucide-react-native';
+import { House, LayoutGrid, ReceiptText, UserRound, type LucideIcon } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -10,6 +10,7 @@ import { haptic } from '@/lib/haptics';
 
 const TABS: Record<string, { label: string; icon: LucideIcon }> = {
   index: { label: 'Home', icon: House },
+  services: { label: 'Services', icon: LayoutGrid },
   history: { label: 'Orders', icon: ReceiptText },
   profile: { label: 'Profile', icon: UserRound },
 };
@@ -92,6 +93,7 @@ export default function TabsLayout() {
       tabBar={(props) => <FloatingTabBar {...props} />}
       screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: Palette.canvas } }}>
       <Tabs.Screen name="index" />
+      <Tabs.Screen name="services" />
       <Tabs.Screen name="history" />
       <Tabs.Screen name="profile" />
     </Tabs>

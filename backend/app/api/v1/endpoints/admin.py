@@ -20,6 +20,7 @@ from app.core.commerce import (
     ORDER_STATUSES,
     PAYMENT_STATUSES,
     mark_paid,
+    purge_delivered_files,
     push_status,
     service_out,
 )
@@ -488,6 +489,8 @@ def patch_order(
         push_status(order, payload.status, payload.note)
         if payload.status == "confirmed" and not order.sla_deadline:
             order.sla_deadline = utc_now() + timedelta(hours=24)
+        if payload.status == "delivered":
+            purge_delivered_files(db, order)
     db.commit()
     db.refresh(order)
     return _admin_order(order, db.get(User, order.user_id))
@@ -510,6 +513,8 @@ def file_link(
     db: Session = Depends(get_db),
 ) -> dict[str, str]:
     upload = db.get(Upload, upload_id)
+    if upload and upload.status == "deleted":
+        raise HTTPException(status_code=410, detail="This file was deleted after delivery.")
     if not upload or upload.status != "uploaded":
         raise HTTPException(status_code=404, detail="File not found.")
     url = presigned_download_url(upload.storage_key)
@@ -528,7 +533,7 @@ def serve_file(token: str, db: Session = Depends(get_db)) -> FileResponse:
     if claims.get("type") != "file":
         raise HTTPException(status_code=403, detail="Link expired.")
     upload = db.get(Upload, claims.get("uid"))
-    if not upload:
+    if not upload or upload.status == "deleted":
         raise HTTPException(status_code=404, detail="File not found.")
     path = local_path(upload.storage_key)
     if not path.exists():
