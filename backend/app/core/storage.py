@@ -51,9 +51,18 @@ def build_storage_key(kind: str, upload_id: str, content_type: str) -> str:
     return f"private/{folder}/{upload_id}.{ext}"
 
 
+def bucket_for(storage_key: str) -> str:
+    """Public banners live in their own bucket so customer files never sit in a public one."""
+    public_bucket = settings.CLOUD_STORAGE_PUBLIC_BUCKET.strip()
+    if public_bucket and storage_key.startswith(PUBLIC_PREFIX):
+        return public_bucket
+    return settings.CLOUD_STORAGE_BUCKET
+
+
 @lru_cache
 def _s3_client():
     import boto3  # imported lazily so local development does not need credentials
+    from botocore.config import Config
 
     return boto3.client(
         "s3",
@@ -61,6 +70,13 @@ def _s3_client():
         region_name=settings.CLOUD_STORAGE_REGION or None,
         aws_access_key_id=settings.CLOUD_STORAGE_ACCESS_KEY or None,
         aws_secret_access_key=settings.CLOUD_STORAGE_SECRET_KEY or None,
+        # SigV4 is what R2 accepts; only send/verify checksums when an operation needs them, so
+        # pre-signed PUTs from phones and browsers don't need extra checksum headers.
+        config=Config(
+            signature_version="s3v4",
+            request_checksum_calculation="when_required",
+            response_checksum_validation="when_required",
+        ),
     )
 
 
@@ -91,7 +107,7 @@ def presign_put(upload_id: str, storage_key: str, content_type: str, api_base: s
         url = _s3_client().generate_presigned_url(
             "put_object",
             Params={
-                "Bucket": settings.CLOUD_STORAGE_BUCKET,
+                "Bucket": bucket_for(storage_key),
                 "Key": storage_key,
                 "ContentType": content_type,
             },
@@ -117,7 +133,7 @@ def stored_size(storage_key: str) -> int | None:
     """Return the stored object's size in bytes, or None if it does not exist."""
     if settings.uses_cloud_storage:
         try:
-            head = _s3_client().head_object(Bucket=settings.CLOUD_STORAGE_BUCKET, Key=storage_key)
+            head = _s3_client().head_object(Bucket=bucket_for(storage_key), Key=storage_key)
             return int(head["ContentLength"])
         except Exception:  # noqa: BLE001 - botocore raises a family of client errors
             return None
@@ -133,10 +149,11 @@ def count_pdf_pages(storage_key: str) -> int | None:
         return None
     try:
         if settings.uses_cloud_storage:
-            with tempfile.NamedTemporaryFile(suffix=".pdf") as handle:
-                _s3_client().download_fileobj(settings.CLOUD_STORAGE_BUCKET, storage_key, handle)
-                handle.flush()
-                return len(PdfReader(handle.name, strict=False).pages)
+            # Read from the open handle: re-opening a NamedTemporaryFile by name fails on Windows.
+            with tempfile.TemporaryFile(suffix=".pdf") as handle:
+                _s3_client().download_fileobj(bucket_for(storage_key), storage_key, handle)
+                handle.seek(0)
+                return len(PdfReader(handle, strict=False).pages)
         return len(PdfReader(str(local_path(storage_key)), strict=False).pages)
     except Exception as exc:  # noqa: BLE001 - malformed PDFs raise many error types
         logger.info("Could not count PDF pages for %s (%s)", storage_key, exc.__class__.__name__)
@@ -162,7 +179,7 @@ def presigned_download_url(storage_key: str) -> str | None:
         return None
     return _s3_client().generate_presigned_url(
         "get_object",
-        Params={"Bucket": settings.CLOUD_STORAGE_BUCKET, "Key": storage_key},
+        Params={"Bucket": bucket_for(storage_key), "Key": storage_key},
         ExpiresIn=PRESIGN_EXPIRY_SECONDS,
     )
 
@@ -171,7 +188,7 @@ def delete_object(storage_key: str) -> bool:
     """Remove a stored file. Returns False (and logs) if storage refused, so callers can retry."""
     try:
         if settings.uses_cloud_storage:
-            _s3_client().delete_object(Bucket=settings.CLOUD_STORAGE_BUCKET, Key=storage_key)
+            _s3_client().delete_object(Bucket=bucket_for(storage_key), Key=storage_key)
         else:
             path = local_path(storage_key)
             if path.exists():

@@ -1,19 +1,21 @@
 import { router } from 'expo-router';
-import { ChevronLeft } from 'lucide-react-native';
+import { ChevronLeft, RefreshCw, WifiOff } from 'lucide-react-native';
 import { useEffect, type ComponentType, type ReactNode } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   Easing,
+  FadeIn,
   FadeInDown,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/ui/Button';
 import { PressableScale } from '@/components/ui/PressableScale';
-import { Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Elevation, Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
 import { ORDER_STATUS, type OrderStatus } from '@/lib/format';
 
 type IconType = ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
@@ -74,7 +76,7 @@ export function ScreenHeader({
         <ChevronLeft size={22} color={Palette.textPrimary} strokeWidth={2.5} />
       </PressableScale>
       <View style={styles.headerText}>
-        <Text style={styles.headerTitle} numberOfLines={1}>
+        <Text style={styles.headerTitle} numberOfLines={1} accessibilityRole="header">
           {title}
         </Text>
         {subtitle ? (
@@ -117,17 +119,104 @@ export function EmptyState({
   );
 }
 
+/**
+ * A load that failed: what happened, how to fix it, and one way to try again. Never a dead end
+ * and never a raw server message as the headline. Defaults to the "can't reach us" case.
+ */
+export function ErrorState({
+  icon: Icon = WifiOff,
+  title = 'Can’t reach EzPrint',
+  text = 'Check your internet connection and try again.',
+  onRetry,
+  retryLabel = 'Try again',
+  style,
+}: {
+  icon?: IconType;
+  title?: string;
+  text?: string;
+  onRetry?: () => void;
+  retryLabel?: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <Animated.View entering={FadeIn.duration(Motion.fastTransitionMs)} style={[styles.card, styles.errorState, style]} accessibilityRole="alert">
+      <View style={styles.errorIcon}>
+        <Icon size={24} color={Palette.textSecondary} strokeWidth={2.2} />
+      </View>
+      <Text style={styles.errorTitle}>{title}</Text>
+      <Text style={styles.errorText}>{text}</Text>
+      {onRetry ? (
+        <Button
+          label={retryLabel}
+          variant="ghost"
+          size="md"
+          icon={<RefreshCw size={16} color={Palette.primary} strokeWidth={2.4} />}
+          onPress={onRetry}
+          style={styles.errorAction}
+        />
+      ) : null}
+    </Animated.View>
+  );
+}
+
+/** Inline error the user must act on (wrong code, bad password). Announced to screen readers. */
+export function ErrorNote({ message }: { message: string }) {
+  if (!message) return null;
+  return (
+    <Animated.View entering={FadeIn.duration(Motion.fastTransitionMs)} style={styles.errorBox} accessibilityRole="alert" accessibilityLiveRegion="polite">
+      <Text style={styles.errorBoxText}>{message}</Text>
+    </Animated.View>
+  );
+}
+
 export function SectionTitle({ title, action }: { title: string; action?: ReactNode }) {
   return (
     <View style={styles.sectionRow}>
-      <Text style={styles.sectionTitle}>{title}</Text>
+      <Text style={styles.sectionTitle} accessibilityRole="header">
+        {title}
+      </Text>
       {action}
     </View>
   );
 }
 
+/** White card: the one surface style for every card in the app (1px border, faint shadow). */
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   return <View style={[styles.card, style]}>{children}</View>;
+}
+
+/** Quiet sentence-case heading at the top of a card ("Deliver to", "Bill details"). */
+export function CardLabel({ children, right }: { children: string; right?: ReactNode }) {
+  if (!right) return <Text style={styles.cardLabel}>{children}</Text>;
+  return (
+    <View style={styles.cardLabelRow}>
+      <Text style={styles.cardLabel}>{children}</Text>
+      {right}
+    </View>
+  );
+}
+
+/** Small indigo chips for chosen print options ("Colour", "Double-sided", "2 copies"). */
+export function ChipList({ labels }: { labels: string[] }) {
+  if (!labels.length) return null;
+  return (
+    <View style={styles.chips}>
+      {labels.map((label, i) => (
+        <Text key={`${i}-${label}`} style={styles.chip}>
+          {label}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * Swiggy-style sticky bottom bar (price on the left, one primary action on the right), always
+ * in the thumb zone. Screens pad their scroll content by `Layout.stickyCheckoutBarHeight`.
+ */
+export function StickyBar({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  return <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, Space.md) }]}>{children}</View>;
 }
 
 const styles = StyleSheet.create({
@@ -141,7 +230,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   badgeDot: { width: 6, height: 6, borderRadius: Radii.pill },
-  badgeText: { ...Typography.micro, fontSize: 11 },
+  badgeText: { ...Typography.micro },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -176,6 +265,21 @@ const styles = StyleSheet.create({
   emptyTitle: { ...Typography.sectionTitle, color: Palette.textPrimary, textAlign: 'center' },
   emptyText: { ...Typography.body, color: Palette.textMuted, textAlign: 'center', maxWidth: 300 },
   emptyAction: { marginTop: Space.md, alignSelf: 'stretch' },
+  errorState: { alignItems: 'center', gap: Space.xs, paddingVertical: Space.xxl },
+  errorIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: Radii.pill,
+    backgroundColor: Palette.surfaceSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Space.sm,
+  },
+  errorTitle: { ...Typography.cardTitle, color: Palette.textPrimary, textAlign: 'center' },
+  errorText: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textMuted, textAlign: 'center', maxWidth: 300 },
+  errorAction: { marginTop: Space.md },
+  errorBox: { backgroundColor: Palette.errorSoft, paddingVertical: Space.sm + 2, paddingHorizontal: Space.md, borderRadius: Radii.sm },
+  errorBoxText: { ...Typography.label, color: Palette.error },
   sectionRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -186,8 +290,33 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: Palette.surface,
     borderRadius: Radii.lg,
-    borderWidth: 1,
-    borderColor: Palette.border,
     padding: Space.lg,
+    ...Elevation.card,
+  },
+  cardLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Space.md },
+  cardLabel: { ...Typography.label, color: Palette.textMuted },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Space.xs },
+  chip: {
+    ...Typography.caption,
+    color: Palette.primary,
+    backgroundColor: Palette.primarySoft,
+    paddingHorizontal: Space.sm + 2,
+    paddingVertical: Space.xs,
+    borderRadius: Radii.pill,
+    overflow: 'hidden',
+  },
+  bar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    minHeight: Layout.stickyCheckoutBarHeight,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Space.md,
+    paddingHorizontal: Layout.screenPadding,
+    paddingTop: Space.md,
+    backgroundColor: Palette.surface,
+    ...Elevation.stickyBar,
   },
 });

@@ -176,7 +176,7 @@ export function BannerCarousel({ banners, loading }: { banners: Banner[]; loadin
   if (loading) {
     return (
       <View style={styles.skeletonWrap} onLayout={(e: LayoutChangeEvent) => setContainerWidth(e.nativeEvent.layout.width)}>
-        <Skeleton height={(containerWidth - Layout.screenPadding * 2) / Layout.bannerAspectRatio || 160} radius={Radii.xl} />
+        <Skeleton height={(containerWidth - Layout.screenPadding * 2) / Layout.bannerAspectRatio || 160} radius={Radii.lg} />
       </View>
     );
   }
@@ -234,10 +234,10 @@ export function BannerCarousel({ banners, loading }: { banners: Banner[]; loadin
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   skeletonWrap: { paddingHorizontal: Layout.screenPadding },
-  slide: { borderRadius: Radii.xl, overflow: 'hidden', backgroundColor: Palette.primary },
+  slide: { borderRadius: Radii.lg, overflow: 'hidden', backgroundColor: Palette.primary },
   imageWrap: { position: 'absolute', top: 0, bottom: 0, left: '-12%', right: '-12%' },
   copy: { position: 'absolute', left: Space.xl, bottom: Space.lg, right: '38%', gap: Space.xs },
-  title: { ...Typography.sectionTitle, fontSize: 19, lineHeight: 23, color: Palette.textInverse, letterSpacing: -0.4 },
+  title: { ...Typography.title, color: Palette.textInverse },
   subtitle: { ...Typography.caption, color: Palette.inverseMuted, fontFamily: Fonts.medium },
   cta: {
     marginTop: Space.xs,

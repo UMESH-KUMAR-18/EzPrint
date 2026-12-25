@@ -97,7 +97,7 @@ const styles = StyleSheet.create({
     backgroundColor: Palette.textPrimary,
     paddingHorizontal: Space.lg,
     paddingVertical: Space.md,
-    borderRadius: Radii.pill,
+    borderRadius: Radii.lg,
     ...Elevation.floating,
   },
   text: {

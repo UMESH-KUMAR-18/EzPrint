@@ -11,7 +11,7 @@ import Animated, {
 
 import { StatusBadge } from '@/components/ui/Common';
 import { PressableScale } from '@/components/ui/PressableScale';
-import { Fonts, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Elevation, Fonts, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
 import { visualFor } from '@/constants/services';
 import {
   ORDER_STEPS,
@@ -35,7 +35,7 @@ export function SlaCountdown({ deadline, compact = false }: { deadline: string; 
   return (
     <View style={[styles.sla, compact && styles.slaCompact, { backgroundColor: late ? Palette.errorSoft : Palette.slaSoft }]}>
       <Clock size={compact ? 12 : 14} color={late ? Palette.error : Palette.slaSuccess} strokeWidth={2.6} />
-      <Text style={[styles.slaText, compact && styles.slaTextCompact, Typography.tabularNums, { color: late ? Palette.error : Palette.slaSuccess }]}>
+      <Text style={[styles.slaText, Typography.tabularNums, { color: late ? Palette.error : Palette.slaSuccess }]}>
         {late ? `Running late · ${countdown(ms)}` : `${countdown(ms)} left`}
       </Text>
     </View>
@@ -73,7 +73,7 @@ export function OrderCard({ order, index, onPress }: { order: Order; index: numb
           {order.status === 'awaiting_payment' && order.payment_status === 'verifying' ? (
             <Text style={styles.verifying}>Verifying payment…</Text>
           ) : order.status === 'awaiting_payment' ? (
-            <Text style={styles.payNow}>Complete payment →</Text>
+            <Text style={styles.payNow}>Complete payment</Text>
           ) : isActiveOrder(order.status) && order.sla_deadline ? (
             <SlaCountdown deadline={order.sla_deadline} compact />
           ) : (
@@ -156,12 +156,10 @@ const styles = StyleSheet.create({
   },
   slaCompact: { paddingHorizontal: Space.sm, paddingVertical: Space.xxs + 1 },
   slaText: { ...Typography.caption, fontFamily: Fonts.extrabold },
-  slaTextCompact: { fontSize: 11 },
   card: {
     backgroundColor: Palette.surface,
     borderRadius: Radii.lg,
-    borderWidth: 1,
-    borderColor: Palette.border,
+    ...Elevation.card,
     padding: Space.lg,
     gap: Space.md,
     overflow: 'hidden',
@@ -175,7 +173,7 @@ const styles = StyleSheet.create({
   price: { ...Typography.cardTitle, color: Palette.textPrimary },
   cardBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Space.sm },
   verifying: { ...Typography.caption, color: Palette.printingAmber },
-  payNow: { ...Typography.caption, color: Palette.cta, fontFamily: Fonts.extrabold },
+  payNow: { ...Typography.caption, color: Palette.primaryBright, fontFamily: Fonts.bold },
   track: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, backgroundColor: Palette.surfaceSubtle },
   fill: { height: 3, backgroundColor: Palette.primaryBright, borderTopRightRadius: Radii.pill, borderBottomRightRadius: Radii.pill },
   progress: { paddingTop: Space.xs },

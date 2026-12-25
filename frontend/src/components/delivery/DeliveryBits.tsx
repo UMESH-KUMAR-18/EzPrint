@@ -1,10 +1,9 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import { CircleCheck, Clock3, MapPinned, MapPinOff, Navigation, RefreshCw } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { PressableScale } from '@/components/ui/PressableScale';
-import { Fonts, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Elevation, Fonts, Layout, Palette, Radii, Space, Typography } from '@/constants/designTokens';
 import type { Address, DeliveryCheck } from '@/services/api';
 
 const PILL = {
@@ -46,38 +45,33 @@ export function DeliveryAlert({
   compact?: boolean;
 }) {
   const Icon = ALERT_ICON[delivery.reason];
+  const pinFirst = delivery.reason === 'no_pin' && Boolean(onPin);
   return (
-    <Animated.View entering={FadeInDown.springify()} style={styles.wrap}>
-      <LinearGradient colors={[Palette.primary, Palette.primaryDeep]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.card, compact && styles.cardCompact]}>
-        <View style={styles.glow} pointerEvents="none" />
-        <View style={styles.row}>
-          <View style={styles.iconChip}>
-            <Icon size={22} color={Palette.textInverse} strokeWidth={2.2} />
-          </View>
-          <View style={styles.flex}>
-            <Text style={styles.kicker} numberOfLines={1}>
-              DELIVERING TO {address.label.toUpperCase()}
-            </Text>
-            <Text style={styles.title}>{delivery.title}</Text>
-            {!compact ? <Text style={styles.message}>{delivery.message}</Text> : null}
-          </View>
+    <Animated.View entering={FadeInDown.springify()} style={[styles.card, compact && styles.cardCompact]} accessibilityRole="alert">
+      <View style={styles.row}>
+        <View style={styles.iconChip}>
+          <Icon size={22} color={Palette.primaryBright} strokeWidth={2.2} />
         </View>
-        <View style={styles.actions}>
-          {delivery.reason === 'no_pin' && onPin ? (
-            <PressableScale accessibilityRole="button" onPress={onPin} style={[styles.btn, styles.btnSolid]}>
-              <Navigation size={15} color={Palette.primary} strokeWidth={2.6} />
-              <Text style={styles.btnSolidText}>Pin on map</Text>
-            </PressableScale>
-          ) : null}
-          <PressableScale
-            accessibilityRole="button"
-            onPress={onChange}
-            style={[styles.btn, delivery.reason === 'no_pin' && onPin ? styles.btnGlass : styles.btnSolid]}>
-            <RefreshCw size={15} color={delivery.reason === 'no_pin' && onPin ? Palette.textInverse : Palette.primary} strokeWidth={2.6} />
-            <Text style={delivery.reason === 'no_pin' && onPin ? styles.btnGlassText : styles.btnSolidText}>Change address</Text>
+        <View style={styles.flex}>
+          <Text style={styles.kicker} numberOfLines={1}>
+            Delivering to {address.label}
+          </Text>
+          <Text style={styles.title}>{delivery.title}</Text>
+          {!compact ? <Text style={styles.message}>{delivery.message}</Text> : null}
+        </View>
+      </View>
+      <View style={styles.actions}>
+        {pinFirst ? (
+          <PressableScale accessibilityRole="button" onPress={onPin} style={[styles.btn, styles.btnSolid]}>
+            <Navigation size={15} color={Palette.textInverse} strokeWidth={2.6} />
+            <Text style={styles.btnSolidText}>Pin on map</Text>
           </PressableScale>
-        </View>
-      </LinearGradient>
+        ) : null}
+        <PressableScale accessibilityRole="button" onPress={onChange} style={[styles.btn, pinFirst ? styles.btnQuiet : styles.btnSolid]}>
+          <RefreshCw size={15} color={pinFirst ? Palette.primary : Palette.textInverse} strokeWidth={2.6} />
+          <Text style={pinFirst ? styles.btnQuietText : styles.btnSolidText}>Change address</Text>
+        </PressableScale>
+      </View>
     </Animated.View>
   );
 }
@@ -86,19 +80,17 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: Space.xs, alignSelf: 'flex-start', paddingHorizontal: Space.sm, paddingVertical: Space.xs, borderRadius: Radii.pill },
   pillText: { ...Typography.caption },
-  wrap: { borderRadius: Radii.xl, overflow: 'hidden' },
-  card: { padding: Space.lg, gap: Space.md, overflow: 'hidden' },
+  card: { padding: Space.lg, gap: Space.md, borderRadius: Radii.lg, backgroundColor: Palette.surface, ...Elevation.card },
   cardCompact: { padding: Space.md, gap: Space.sm },
-  glow: { position: 'absolute', width: 180, height: 180, borderRadius: Radii.pill, right: -60, top: -80, backgroundColor: Palette.onBrandGlass },
   row: { flexDirection: 'row', gap: Space.md, alignItems: 'flex-start' },
-  iconChip: { width: 44, height: 44, borderRadius: Radii.md, alignItems: 'center', justifyContent: 'center', backgroundColor: Palette.onBrandGlass, borderWidth: 1, borderColor: Palette.onBrandBorder },
-  kicker: { ...Typography.micro, color: Palette.inverseMuted, letterSpacing: 0.8 },
-  title: { ...Typography.cardTitle, color: Palette.textInverse, marginTop: Space.xxs },
-  message: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.inverseMuted, marginTop: Space.xxs },
+  iconChip: { width: 44, height: 44, borderRadius: Radii.md, alignItems: 'center', justifyContent: 'center', backgroundColor: Palette.primarySoft },
+  kicker: { ...Typography.label, color: Palette.textMuted },
+  title: { ...Typography.cardTitle, color: Palette.textPrimary, marginTop: Space.xxs },
+  message: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textSecondary, marginTop: Space.xxs },
   actions: { flexDirection: 'row', gap: Space.sm, flexWrap: 'wrap' },
-  btn: { flexDirection: 'row', alignItems: 'center', gap: Space.xs, minHeight: 40, paddingHorizontal: Space.md, borderRadius: Radii.pill },
-  btnSolid: { backgroundColor: Palette.surface },
-  btnSolidText: { ...Typography.label, color: Palette.primary },
-  btnGlass: { backgroundColor: Palette.onBrandGlass, borderWidth: 1, borderColor: Palette.onBrandBorder },
-  btnGlassText: { ...Typography.label, color: Palette.textInverse },
+  btn: { flexDirection: 'row', alignItems: 'center', gap: Space.xs, minHeight: Layout.minTouchTarget - Space.xs, paddingHorizontal: Space.md, borderRadius: Radii.pill },
+  btnSolid: { backgroundColor: Palette.primary },
+  btnSolidText: { ...Typography.label, color: Palette.textInverse },
+  btnQuiet: { backgroundColor: Palette.primarySoft },
+  btnQuietText: { ...Typography.label, color: Palette.primary },
 });

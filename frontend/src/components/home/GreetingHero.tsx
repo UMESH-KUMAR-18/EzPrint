@@ -120,7 +120,7 @@ export function GreetingHero({ name, intro }: { name?: string; intro: boolean })
 
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: Layout.screenPadding, paddingTop: Space.xs },
-  hero: { borderRadius: Radii.xl, padding: Space.lg, paddingRight: Space.md, overflow: 'hidden', gap: Space.sm },
+  hero: { borderRadius: Radii.lg, padding: Space.lg, paddingRight: Space.md, overflow: 'hidden', gap: Space.sm },
   ring: {
     position: 'absolute',
     width: 220,

@@ -4,6 +4,57 @@ Work through this list before releasing EzPrint to the Play Store / App Store or
 
 ---
 
+## Services and what they cost
+
+Free-tier limits and prices below are from December 2026 and change often. Check each provider's pricing page before launch.
+
+### Can bill you today
+
+| Service | Used for | Free tier | When you go over |
+| :--- | :--- | :--- | :--- |
+| **Resend** (`RESEND_API_KEY`) | 6-digit signup codes by email | ~3,000 emails/month, 100/day | Emails stop sending until you upgrade (~$20/month for 50,000) |
+
+### Free (no bill expected)
+
+| Service | Used for | Notes |
+| :--- | :--- | :--- |
+| Google Sign-In | 1-tap login | No per-login charge |
+| UPI to your own UPI ID (`MERCHANT_UPI_ID`) | Customer payments | No fee on UPI; you verify payments in the admin panel |
+| Apple Maps (iPhone) | Delivery pin on the map | No key needed |
+| Google Maps SDK for Android | Delivery pin on the map | Free for mobile apps, but needs a key with billing switched on (see section 1) |
+| Phone's built-in geocoder (`expo-location`) | Turning the pin into an address | Free; don't enable Google's paid Geocoding/Places APIs |
+| OpenStreetMap tiles + Leaflet (unpkg CDN) | Admin panel map | Free for light admin use; keep the attribution |
+| Expo Go | Testing on your phone | Free |
+
+Configured but **not used by any code**: `REDIS_URL` (Redis) and `FIREBASE_PROJECT_ID` (Firebase). They cost nothing; you don't need to set them up.
+
+### Paid at launch (free today only because they run on your PC)
+
+| Need | Today | Options at launch | Free tier | Rough cost after |
+| :--- | :--- | :--- | :--- | :--- |
+| **Backend hosting** (FastAPI) | Your computer | Render, Railway, Fly.io, or a small VPS | Small; free servers usually sleep or have limits | ~$5–7/month for always-on |
+| **PostgreSQL database** | `localhost` | Neon, Supabase, or your host's Postgres | ~0.5 GB | ~$19–25/month |
+| **File storage** (PDFs, photos, banners) | Disk (`backend/media`), because `CLOUD_STORAGE_BUCKET` is empty | Cloudflare R2 (any S3-compatible store works) | 10 GB, no download fees | ~$0.015 per GB a month. Files are deleted after delivery, so usage stays low |
+| **Payment gateway** (optional) | None (`UPI_WEBHOOK_SECRET` empty) | Razorpay, Cashfree, etc. | None | Fee per transaction. Only needed for automatic payment confirmation |
+| **App builds** (Expo EAS) | Not used yet | EAS Build | ~30 builds/month | ~$19/month for more |
+| **Google Play** | — | — | — | $25 one-time |
+| **Apple App Store** | — | — | — | $99/year |
+
+### Expected monthly cost
+
+- **Today:** $0. Only Resend can charge, and only past ~3,000 emails a month.
+- **Small launch:** about **$0–10/month** (free tiers plus a cheap always-on server), plus the store fees.
+- **Growing:** add ~$20/month for Resend and ~$20–25/month for the database once you outgrow their free tiers.
+
+### Avoid surprise bills
+
+- [ ] Google Cloud: budget with email alerts (see section 1).
+- [ ] Resend: watch the usage page; you get an email near the limit.
+- [ ] Hosting, database and R2: switch on usage or spend alerts wherever the provider offers them.
+- [ ] Review all usage dashboards once a month after launch.
+
+---
+
 ## 1. Google Maps key (Android) — protect your bill
 
 The in-app map is free on Android and iPhone, but a published Android build needs **your own** Google Maps key (Expo Go uses Expo's key, so you don't need one while testing). iPhone uses Apple Maps and needs no key.

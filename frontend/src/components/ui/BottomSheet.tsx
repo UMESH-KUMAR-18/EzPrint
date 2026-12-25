@@ -175,7 +175,7 @@ const styles = StyleSheet.create({
   },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Space.md, marginBottom: Space.sm },
   titleText: { flex: 1 },
-  title: { ...Typography.sectionTitle, fontSize: 20, color: Palette.textPrimary },
+  title: { ...Typography.title, color: Palette.textPrimary },
   subtitle: { ...Typography.body, color: Palette.textMuted, marginTop: Space.xxs },
   close: {
     width: 32,

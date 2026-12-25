@@ -51,6 +51,7 @@ import { OtpInput } from '@/components/auth/OtpInput';
 import { PasswordMeter } from '@/components/auth/PasswordMeter';
 import { LogoTile } from '@/components/ui/BrandLogo';
 import { Button } from '@/components/ui/Button';
+import { ErrorNote } from '@/components/ui/Common';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { TextField } from '@/components/ui/TextField';
 import { Elevation, Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
@@ -239,14 +240,6 @@ function EmailChip({ email, onChange }: { email: string; onChange: () => void })
   );
 }
 
-function ErrorNote({ message }: { message: string }) {
-  if (!message) return null;
-  return (
-    <Animated.View entering={FadeIn.duration(Motion.fastTransitionMs)} style={styles.errorBox} accessibilityRole="alert" accessibilityLiveRegion="polite">
-      <Text style={styles.errorText}>{message}</Text>
-    </Animated.View>
-  );
-}
 
 /* ----------------------------------------------------------------------------------- screen */
 
@@ -961,8 +954,6 @@ const styles = StyleSheet.create({
   dividerText: { ...Typography.caption, color: Palette.textMuted },
 
   forgot: { alignSelf: 'flex-end', minHeight: Layout.minTouchTarget - Space.md, justifyContent: 'center', marginTop: -Space.md },
-  errorBox: { backgroundColor: Palette.errorSoft, paddingVertical: Space.sm + 2, paddingHorizontal: Space.md, borderRadius: Radii.sm },
-  errorText: { ...Typography.label, color: Palette.error },
   guest: { minHeight: Layout.minTouchTarget, alignItems: 'center', justifyContent: 'center', marginTop: -Space.xs },
   guestText: { ...Typography.body, color: Palette.textMuted, textAlign: 'center' },
   link: { fontFamily: Fonts.bold, color: Palette.primaryBright },

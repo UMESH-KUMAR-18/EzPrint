@@ -10,7 +10,8 @@ import Animated, {
 
 import { Palette } from '@/constants/designTokens';
 
-const COLORS = [Palette.primaryBright, Palette.cta, Palette.slaSuccess, Palette.heroGlow, Palette.accentPink, Palette.accentSky];
+// Brand colours only, so the celebration still reads as EzPrint rather than a rainbow.
+const COLORS = [Palette.primaryBright, Palette.primary, Palette.heroGlow, Palette.cta, Palette.slaSuccess];
 
 function Piece({ index, width, height }: { index: number; width: number; height: number }) {
   const progress = useSharedValue(0);

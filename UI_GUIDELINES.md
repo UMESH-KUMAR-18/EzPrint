@@ -56,6 +56,7 @@ Sources: Swiggy brand book (swiggy.com/corporate, 2026); Blinkit engineering blo
 
 | Token | Size / line | Weight | Use |
 |---|---|---|---|
+| `amount` | 40 / 46 | ExtraBold, −1.2, tabular | The amount on the payment screen only |
 | `jumbo` | 36 / 40 | ExtraBold, −1.1 | Faded sign-off at the bottom of home only |
 | `display` | 30 / 34 | ExtraBold, −0.8 | Hero headline (auth, splash) |
 | `heroTitle` | 24 / 29 | ExtraBold | Screen title, greeting hero |
@@ -64,6 +65,7 @@ Sources: Swiggy brand book (swiggy.com/corporate, 2026); Blinkit engineering blo
 | `sectionTitle` | 20 / 25 | Bold | Section headers |
 | `cardTitle` | 16 / 21 | Bold | Card and list-row titles |
 | `button` | 16 / 20 | Bold | All button labels |
+| `buttonSm` | 14 / 18 | Bold | Compact (`size="md"`) button labels |
 | `body` / `bodyStrong` | 15 / 22 | Medium / SemiBold | Paragraphs, bills, inputs (15px for comfortable reading) |
 | `label` | 13 / 18 | SemiBold | Field labels, inline errors |
 | `caption` | 13 / 17 | SemiBold | Metadata, helper text |
@@ -71,8 +73,10 @@ Sources: Swiggy brand book (swiggy.com/corporate, 2026); Blinkit engineering blo
 
 - **Minimum size is 11px.** Nothing smaller, ever.
 - At most **2 weights and 2 sizes per component.** Hierarchy comes from size and weight, not colour.
-- **Sentence case** for titles, buttons and field labels ("Email address", not "EMAIL ADDRESS").
-  CAPS are allowed only in `micro` badges.
+- **Sentence case** for titles, buttons, field labels and card headings ("Email address", "Bill details",
+  not "EMAIL ADDRESS", "BILL DETAILS"). CAPS are allowed only in `micro` status badges, the "24-HR SLA ACTIVE"
+  indicator and "STEP 1" eyebrows. Card headings use `CardLabel`.
+- **Never override a token's `fontSize`.** If a size is missing, add a token here and in `designTokens.ts`.
 - **Numbers:** prices (₹), page counts, copies, OTP digits and countdowns use `Typography.tabularNums`.
 - Headlines use tight leading (≈1.15×) and negative tracking; body text uses ≈1.4×. Don't override line heights.
 
@@ -95,7 +99,8 @@ Proportions: **~70% neutral** (canvas `#F4F6FB` + white surfaces), **~20% ink** 
 
 - Service tiles are **white cards**. A service's accent colour appears only on its small icon chip.
   Never use full-bleed rainbow tiles.
-- No gradients except the brand hero (`primary → primaryDeep`) and banner image shades.
+- No gradients except the brand heroes (home `GreetingHero`, the auth screen, the launch splash) and banner image
+  shades. Profile, payment and delivery notices are white cards.
 - Translucent overlays on indigo use `onBrandGlass` / `onBrandBorder`. Never write a raw `rgba()` in components.
 
 ---
@@ -123,7 +128,7 @@ Proportions: **~70% neutral** (canvas `#F4F6FB` + white surfaces), **~20% ink** 
 | **Configure / checkout** | Content may scroll, but the price and primary action live in the sticky bottom bar (`Layout.stickyCheckoutBarHeight`), always visible. |
 | **Feeds (home, history)** | Natural scrolling is fine. Put the most important thing (active order, delivery promise) above the fold. |
 | **Home catalogue** | Order: greeting hero (indigo gradient card, `GreetingHero`) → active order (or "Print it again") → featured service → compact 3-column tiles grouped by `category` ("Everyday prints", "For shops & restaurants") → "See all services" card → banners → how it works → 3-column trust strip (`TrustStrip`: safe & secure · fast delivery · live cheapest price) → faded sign-off (`Signoff`). Home shows **only services the server flags `show_on_home`**; tiles show icon, name and the server's `price_from` ("from ₹8"). Promotions never sit above the catalogue. |
-| **Services tab** | The full catalogue (`app/(tabs)/services.tsx`): every active service, grouped by `category`, with search and section filter chips. A new service is added here automatically and only reaches home if its definition sets `show_on_home: True` (backend `catalog.py`). |
+| **Services tab** | The full catalogue (`app/(tabs)/services.tsx`): every active service as the same compact tiles home uses (`TileRows` from `components/home/ServiceGrid`), grouped by `category`, with a pinned search bar. No filter chips and no subtitle. A new service is added here automatically and only reaches home if its definition sets `show_on_home: True` (backend `catalog.py`). |
 
 Keyboard: use a `KeyboardAvoidingView` and keep the focused field and the primary button visible.
 `returnKeyType` moves to the next field or submits. Use `autoComplete` / `textContentType` so password managers and OTP autofill work.
@@ -137,12 +142,19 @@ Keyboard: use a `KeyboardAvoidingView` and keep the focused field and the primar
   Loading = an inline spinner plus a disabled state. Never block the whole screen.
 - **TextField:** label above in sentence case, 52px field, helper or error below. Errors say how to fix the problem
   ("Use at least 8 characters."). Password fields have an eye toggle.
-- **Cards:** white, 1px border, 16px padding, 18px radius. Tappable cards scale on press (`Motion.pressScale`).
+- **Cards:** `Card` from `components/ui/Common` (white, `Elevation.card` = 1px border + faint shadow, 16px padding,
+  `Radii.lg`). A custom card style spreads `...Elevation.card` instead of re-declaring a border. Tappable cards
+  scale on press (`Motion.pressScale`). Headings inside cards use `CardLabel`; option chips use `ChipList`.
+- **Sticky bar:** `StickyBar` (price left, one action right). Never re-declare the bar per screen.
+- **Bill:** `BillSummary` (`components/order/BillSummary`) at checkout and on the order page. Free delivery and
+  savings read "Free" / "−₹X" in indigo, never emerald.
 - **Pills and steppers** for options. No dropdowns for choices with 2–5 values.
 - **Bottom sheets** for pin code, address, payment confirmation and edit forms.
 - **Loading:** shimmer `Skeleton`s matching the final layout. No full-screen spinners.
-- **Empty states:** icon + one-line title + one helpful sentence + one action.
-- **Toasts** for background confirmations ("Address saved"). Use an inline `ErrorNote` for errors the user must act on.
+- **Empty states:** `EmptyState`: icon + one-line title + one helpful sentence + one action.
+- **Failed loads:** `ErrorState`: what happened + how to fix it + "Try again". A screen whose data failed to load
+  must never sit on a skeleton forever, and an empty list must never stand in for an error ("No orders yet").
+- **Toasts** for background confirmations ("Address saved"). Use an inline `ErrorNote` (from `Common`) for errors the user must act on.
 
 ---
 
@@ -151,6 +163,8 @@ Keyboard: use a `KeyboardAvoidingView` and keep the focused field and the primar
 - All interactive motion runs on the UI thread (Reanimated), using `Motion.snappySpring` / `sheetSpring` / `gentleSpring`.
 - Entrances: short fade or slide (≤ 260ms) with a small stagger (`Motion.staggerMs`). Steps slide in the direction of travel.
 - Ambient motion (hero float, SLA pulse) is slow and subtle. Never bounce text or animate prices except via `AnimatedPrice`.
+- The root layout sets `ReducedMotionConfig` to the system setting, so every Reanimated entrance, spring and loop
+  is skipped when the phone's "reduce motion" option is on. Don't opt animations out of it.
 - Haptics follow `HapticsPolicy`: light on pills, selection on steppers, medium on CTAs, success on payment or account created,
   error on validation failure.
 
@@ -222,3 +236,33 @@ Keyboard: use a `KeyboardAvoidingView` and keep the focused field and the primar
   white "e" on light surfaces). Always use `LogoTile` from `components/ui/BrandLogo`; don't rebuild it per screen.
   The app icon (`assets/images/icon.png`, source `assets/brand/app-icon.svg`) is the same tile on indigo.
 
+
+## Admin panel (EzPrint Ops, `backend/app/admin_ui/`)
+
+The admin is a dependency-free HTML/CSS/JS app served at `/admin`. It shares the Swiggy Cobalt brand with the
+customer app; the tokens live at the top of `admin.css` and mirror `designTokens.ts`.
+
+- **Tokens only.** Colours, type sizes (`--fs-*`), weights, radii, spacing, shadows and control heights come
+  from `:root` in `admin.css`. No raw hex values in rules.
+- **Buttons.** `.btn-primary`/`.btn-brand` (indigo) for the main action on a page, `.btn-ghost` for secondary,
+  `.btn-soft` for quiet actions, `.btn-success` only for confirming a payment, `.btn-danger` / `.btn-danger-solid`
+  for destructive actions. Coral is not used for admin buttons (it is reserved for customer conversion CTAs).
+- **Sentence case everywhere:** table headers, labels, section titles and badges. No uppercase transforms.
+- **Real data only.** Every number comes from the API (`/admin/stats`, `/admin/orders`, ...). Never add sample
+  figures, placeholder trends or estimated charts. If a chart needs data the API doesn't return, add the
+  endpoint first.
+- **Confirm before consequences.** Use `confirmDialog()` for anything that is hard to undo or affects money or
+  access: marking a payment verified or failed, cancelling, marking delivered (files are purged), moving an
+  order backwards, deleting, and granting or removing admin access. Say what will happen in plain words.
+- **States.** Shimmer skeletons (`.sk`, `skeletonRows`) while loading, `emptyState()` when there is nothing to show
+  (different copy for "no data yet" and "no matches"), `errorState()` with a retry button when a request fails.
+- **Forms with explicit save** (services) show an "Unsaved changes" marker, a Discard button, keep Save disabled
+  until something changed, and register `leaveGuard` so navigation asks first. Instant switches (banners, areas)
+  save on change and roll back on error.
+- **Dialogs and drawers** go through `layer()`: Escape closes the topmost one, Tab stays inside, focus returns to
+  the opener, and navigating away closes them.
+- **Responsive.** Below 860px the sidebar becomes a drawer with a scrim, controls grow to 44px, and tables marked
+  `table.stack` turn into labelled cards (`data-label` on each `<td>`). The desktop sidebar can collapse to an
+  icon rail; the choice is remembered.
+- **Security.** Permission checks are enforced by the API (`require_admin`); the UI only reflects them. Customer
+  files open through short-lived links from `/admin/uploads/{id}/link`; never link to storage directly.

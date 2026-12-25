@@ -41,6 +41,13 @@
     users: '<svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>',
     alert: '<svg viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>',
     image: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>',
+    copy: '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>',
+    refresh: '<svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8M21 3v5h-5"/></svg>',
+    chevron: '<svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>',
+    left: '<svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>',
+    check: '<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>',
+    offline: '<svg viewBox="0 0 24 24"><path d="M2 2l20 20M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5.2-2.8M19 13a10 10 0 0 0-2.3-1.6M2 8.8a15 15 0 0 1 4.2-2.6M22 8.8A15 15 0 0 0 11 5M12 20h.01"/></svg>',
+    pause: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg>',
   };
   const SERVICE_ICONS = {
     'document-printing': '<svg viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M9 13h6M9 17h6"/></svg>',
@@ -97,47 +104,79 @@
   function toast(message, type = 'success') {
     const el = document.createElement('div');
     el.className = `toast ${type}`;
+    if (type === 'error') el.setAttribute('role', 'alert');
     el.textContent = message;
     $('#toast-root').appendChild(el);
-    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 260); }, 3200);
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 260); }, type === 'error' ? 5000 : 3200);
   }
 
+  const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+  let layerSeq = 0;
+  const openLayers = new Set(); // closed on navigation so a drawer never outlives its page
   function layer(rootId, className, html) {
     const root = $(rootId);
+    const opener = document.activeElement;
     const overlay = document.createElement('div');
     overlay.className = 'overlay';
     const panel = document.createElement('div');
     panel.className = className;
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-modal', 'true');
+    panel.dataset.layer = String(++layerSeq);
     panel.innerHTML = html;
     root.append(overlay, panel);
     let closed = false;
-    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    const topmost = () => {
+      const all = $$('[data-layer]');
+      return all.length && all.reduce((a, b) => (Number(a.dataset.layer) > Number(b.dataset.layer) ? a : b)) === panel;
+    };
+    // Escape closes and Tab stays inside, but only for the topmost dialog (a confirm can sit over a drawer).
+    const onKey = (e) => {
+      if (!topmost()) return;
+      if (e.key === 'Escape') { e.stopPropagation(); close(); return; }
+      if (e.key !== 'Tab') return;
+      const items = $$(FOCUSABLE, panel).filter((n) => n.offsetParent !== null);
+      if (!items.length) return;
+      const first = items[0], last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      else if (!panel.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+    };
     function close() {
       if (closed) return; closed = true;
+      openLayers.delete(close);
       overlay.classList.add('closing'); panel.classList.add('closing');
+      delete panel.dataset.layer;
       document.removeEventListener('keydown', onKey);
       setTimeout(() => { overlay.remove(); panel.remove(); }, 230);
+      if (opener && opener.isConnected && typeof opener.focus === 'function') opener.focus();
     }
+    openLayers.add(close);
     overlay.addEventListener('click', close);
     document.addEventListener('keydown', onKey);
     $$('[data-close]', panel).forEach((b) => b.addEventListener('click', close));
-    setTimeout(() => panel.querySelector('input,select,textarea,button:not([data-close])')?.focus(), 60);
+    setTimeout(() => (panel.querySelector('[autofocus]') || panel.querySelector('input,select,textarea,button:not([data-close])') || panel.querySelector('[data-close]'))?.focus(), 60);
     return { el: panel, close };
   }
   const openDrawer = (html) => layer('#drawer-root', 'drawer', html);
-  const openModal = ({ title, body, foot }) => layer('#modal-root', 'modal', `
-    <div class="modal-head"><h2>${esc(title)}</h2><button class="icon-btn" data-close aria-label="Close">${ICONS.close}</button></div>
+  const openModal = ({ title, body, foot, size = '' }) => {
+    const id = `dlg-${layerSeq + 1}`;
+    const m = layer('#modal-root', `modal ${size}`, `
+    <div class="modal-head"><h2 id="${id}">${esc(title)}</h2><button class="icon-btn bare" data-close aria-label="Close">${ICONS.close}</button></div>
     <div class="modal-body">${body}</div>
     ${foot ? `<div class="modal-foot">${foot}</div>` : ''}`);
+    m.el.setAttribute('aria-labelledby', id);
+    return m;
+  };
 
-  function confirmDialog(message, { confirmLabel = 'Delete', danger = true } = {}) {
+  /** Ask before an action. `message` is plain text; `detail` is trusted HTML built with esc(). */
+  function confirmDialog(message, { title = 'Are you sure?', confirmLabel = 'Delete', danger = true, detail = '' } = {}) {
     return new Promise((resolve) => {
       const m = openModal({
-        title: 'Are you sure?',
-        body: `<p style="margin:0">${esc(message)}</p>`,
-        foot: `<button class="btn btn-ghost" data-close>Cancel</button><button class="btn ${danger ? 'btn-danger' : 'btn-brand'}" id="confirm-yes">${esc(confirmLabel)}</button>`,
+        title,
+        size: 'sm',
+        body: `<p>${esc(message)}</p>${detail}`,
+        foot: `<button class="btn btn-ghost" data-close>Cancel</button><button class="btn ${danger ? 'btn-danger-solid' : 'btn-brand'}" id="confirm-yes" autofocus>${esc(confirmLabel)}</button>`,
       });
       let answered = false;
       $('#confirm-yes', m.el).addEventListener('click', () => { answered = true; resolve(true); m.close(); });
@@ -156,6 +195,17 @@
   const badge = (cls, label) => `<span class="badge b-${esc(cls)}">${esc(label)}</span>`;
   const skeletonRows = (cols, rows = 6) => Array.from({ length: rows }, () => `<tr>${Array.from({ length: cols }, (_, i) => `<td><div class="sk" style="width:${50 + ((i * 37) % 45)}%"></div></td>`).join('')}</tr>`).join('');
   const emptyState = (icon, title, text) => `<div class="empty"><div class="empty-icon">${icon}</div><b>${esc(title)}</b><span>${esc(text)}</span></div>`;
+  /** Inline failure with a retry button; the caller binds `[data-retry]`. */
+  const errorState = (message, retryLabel = 'Try again') => `<div class="empty" role="alert"><div class="empty-icon err">${ICONS.offline}</div><b>Couldn’t load this</b><span>${esc(message)}</span><button class="btn btn-ghost btn-sm" data-retry>${ICONS.refresh} ${esc(retryLabel)}</button></div>`;
+  const copyBtn = (value, label) => `<button type="button" class="copy-btn" data-copy="${esc(value)}" aria-label="Copy ${esc(label)}" title="Copy ${esc(label)}">${ICONS.copy}</button>`;
+  function bindCopy(root) {
+    $$('[data-copy]', root).forEach((b) => b.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      try { await navigator.clipboard.writeText(b.dataset.copy); toast('Copied'); } catch { toast('Couldn’t copy. Select the text instead.', 'error'); }
+    }));
+  }
+  const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  const timeNow = () => new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 
   function slaTimer(deadline, status) {
     if (!deadline || ['delivered', 'cancelled', 'awaiting_payment'].includes(status)) return '';
@@ -182,8 +232,11 @@
 
   $$('[data-toggle-pw]').forEach((btn) => btn.addEventListener('click', () => {
     const input = document.getElementById(btn.dataset.togglePw);
-    input.type = input.type === 'password' ? 'text' : 'password';
-    btn.textContent = input.type === 'password' ? 'Show' : 'Hide';
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    btn.textContent = show ? 'Hide' : 'Show';
+    btn.setAttribute('aria-pressed', String(show));
+    btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
   }));
 
   $('#login-form').addEventListener('submit', async (e) => {
@@ -210,38 +263,113 @@
     if (refresh) fetch(`${API}/auth/logout`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: refresh }) }).catch(() => {});
     showLogin();
   });
-  $('#menu-btn').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
+  // ------------------------------------------------------------------ shell: sidebar, rail, search
+  const sidebar = $('#sidebar');
+  let scrim = null;
+  function setSidebarOpen(open) {
+    sidebar.classList.toggle('open', open);
+    $('#menu-btn').setAttribute('aria-expanded', String(open));
+    if (open && !scrim) {
+      scrim = document.createElement('div');
+      scrim.className = 'scrim';
+      scrim.addEventListener('click', () => setSidebarOpen(false));
+      document.body.appendChild(scrim);
+      setTimeout(() => sidebar.querySelector('a.active, a')?.focus(), 60);
+    } else if (!open && scrim) { scrim.remove(); scrim = null; }
+  }
+  $('#menu-btn').addEventListener('click', () => setSidebarOpen(!sidebar.classList.contains('open')));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sidebar.classList.contains('open') && !$('[data-layer]')) setSidebarOpen(false); });
+
+  const RAIL_KEY = 'ezprint.admin.rail';
+  function setCollapsed(collapsed) {
+    $('#app-view').classList.toggle('collapsed', collapsed);
+    const btn = $('#collapse-btn');
+    btn.setAttribute('aria-pressed', String(collapsed));
+    btn.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Collapse sidebar');
+    btn.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+    localStorage.setItem(RAIL_KEY, collapsed ? '1' : '0');
+  }
+  $('#collapse-btn').addEventListener('click', () => setCollapsed(!$('#app-view').classList.contains('collapsed')));
+  setCollapsed(localStorage.getItem(RAIL_KEY) === '1');
+
+  $('#global-search').addEventListener('submit', (e) => {
+    e.preventDefault();
+    // A search from the top bar looks across every order, so it starts from cleared filters.
+    const q = $('#global-q').value.trim().slice(0, 80);
+    const hash = q ? `#/orders?q=${encodeURIComponent(q)}` : '#/orders?status=';
+    $('#global-q').blur();
+    if (location.hash === hash) route(); else location.hash = hash;
+  });
+
+  const topbar = $('#topbar');
+  window.addEventListener('scroll', () => topbar.classList.toggle('scrolled', window.scrollY > 4), { passive: true });
 
   // ------------------------------------------------------------------ router
   const VIEWS = {
-    overview: { title: 'Overview', subtitle: 'Today across every live area', render: renderOverview },
-    orders: { title: 'Orders', subtitle: 'Verify payments and move prints through the 24-hour pipeline', render: renderOrders },
-    banners: { title: 'Dashboard banners', subtitle: 'The slideshow customers see on the home screen', render: renderBanners },
-    areas: { title: 'Service areas', subtitle: 'Customers can only order to addresses inside a live area', render: renderAreas },
-    services: { title: 'Services & pricing', subtitle: 'Rates are in rupees and apply to new quotes instantly', render: renderServices },
-    users: { title: 'Customers', subtitle: 'Everyone who has signed up', render: renderUsers },
+    overview: { title: 'Overview', group: 'Operations', subtitle: 'Live numbers from your orders, payments and delivery areas', render: renderOverview },
+    orders: { title: 'Orders', group: 'Operations', subtitle: 'Verify payments and move prints through the 24-hour pipeline', render: renderOrders },
+    services: { title: 'Services & pricing', group: 'Storefront', subtitle: 'Rates are in rupees and apply to new quotes as soon as you save', render: renderServices },
+    banners: { title: 'Home screen banners', group: 'Storefront', subtitle: 'The slideshow customers see on the home screen', render: renderBanners },
+    areas: { title: 'Service areas', group: 'Delivery', subtitle: 'Customers can only order to addresses inside a live area', render: renderAreas },
+    users: { title: 'Customers', group: 'People', subtitle: 'Everyone who has signed up, newest first', render: renderUsers },
   };
 
+  // Pages with unsaved edits register a check here; leaving asks first.
+  let leaveGuard = null;
+  let currentHash = location.hash;
+  window.addEventListener('beforeunload', (e) => { if (leaveGuard?.()) { e.preventDefault(); e.returnValue = ''; } });
+
+  function parseHash() {
+    const [path, query = ''] = location.hash.replace(/^#\/?/, '').split('?');
+    return { name: path || 'overview', params: new URLSearchParams(query) };
+  }
+
   function route() {
-    const name = (location.hash.replace(/^#\//, '') || 'overview').split('?')[0];
-    const view = VIEWS[name] || VIEWS.overview;
-    $$('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === name));
-    $('#sidebar').classList.remove('open');
+    const { name, params } = parseHash();
+    const key = VIEWS[name] ? name : 'overview';
+    const view = VIEWS[key];
+    leaveGuard = null;
+    [...openLayers].forEach((close) => close());
+    currentHash = location.hash;
+    $$('[data-nav]').forEach((a) => {
+      const on = a.dataset.nav === key;
+      a.classList.toggle('active', on);
+      if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+    setSidebarOpen(false);
+    document.title = `${view.title} · EzPrint Ops`;
+    $('#crumbs').innerHTML = `<a href="#/overview">EzPrint Ops</a>${ICONS.chevron}<span>${esc(view.group)}</span>`;
     $('#page-title').textContent = view.title;
     $('#page-subtitle').textContent = view.subtitle;
     $('#page-actions').innerHTML = '';
+    if (key !== 'orders') $('#global-q').value = '';
+    $('#global-search').classList.toggle('hidden', key === 'orders'); // Orders has its own search box
     const container = $('#view');
     container.innerHTML = '';
+    container._reload = null;
     container.style.animation = 'none'; void container.offsetWidth; container.style.animation = '';
-    view.render(container).catch((ex) => { container.innerHTML = `<div class="alert alert-error">${esc(ex.message)}</div>`; });
+    const run = () => view.render(container, params).catch((ex) => {
+      container.innerHTML = `<div class="card">${errorState(ex.message)}</div>`;
+      $('[data-retry]', container)?.addEventListener('click', () => { container.innerHTML = ''; run(); });
+    });
+    run();
   }
-  window.addEventListener('hashchange', () => { if (tokens.access) route(); });
+  window.addEventListener('hashchange', async () => {
+    if (!tokens.access) return;
+    if (leaveGuard?.() && !(await confirmDialog('You have unsaved changes on this page. Leave without saving them?', { title: 'Leave this page?', confirmLabel: 'Leave without saving' }))) {
+      history.replaceState(null, '', currentHash || '#/overview');
+      return;
+    }
+    route();
+  });
 
   async function refreshVerifyBadge() {
     try {
       const s = await api('/admin/stats');
       const b = $('#nav-verify-badge');
       b.textContent = s.payments_to_verify;
+      b.title = `${plural(s.payments_to_verify, 'payment')} to verify`;
+      b.setAttribute('aria-label', b.title);
       b.classList.toggle('hidden', !s.payments_to_verify);
       return s;
     } catch { return null; }
@@ -267,31 +395,53 @@
 
   // ------------------------------------------------------------------ overview
   async function renderOverview(root) {
-    root.innerHTML = `<div class="kpis">${Array.from({ length: 6 }, () => '<div class="card kpi"><div class="sk" style="width:50%"></div><div class="sk" style="height:30px;width:70%"></div></div>').join('')}</div>`;
+    const kpiSkeleton = Array.from({ length: 6 }, () => '<div class="card kpi"><div class="sk" style="width:50%"></div><div class="sk" style="height:30px;width:70%"></div><div class="sk" style="width:40%"></div></div>').join('');
+    root.innerHTML = `<div class="kpis">${kpiSkeleton}</div>
+      <div class="overview-grid"><div class="card"><div class="card-head"><div class="sk" style="width:30%"></div></div><table><tbody>${skeletonRows(4, 5)}</tbody></table></div>
+      <div class="card card-pad grid">${'<div class="sk"></div>'.repeat(5)}</div></div>`;
     const [s, recent] = await Promise.all([api('/admin/stats'), api('/admin/orders?page_size=6')]);
-    const kpi = (label, value, sub, icon, cls = '') => `<div class="card kpi ${cls}"><div class="kpi-icon">${icon}</div><div class="label">${label}</div><div class="value">${value}</div><div class="sub">${sub}</div></div>`;
+    $('#page-actions').innerHTML = `<span class="updated" id="ov-updated">Updated ${timeNow()}</span><button class="btn btn-ghost btn-sm" id="ov-refresh">${ICONS.refresh} Refresh</button>`;
+    $('#ov-refresh').addEventListener('click', (e) => withBusy(e.currentTarget, async () => { await renderOverview(root); refreshVerifyBadge(); }));
+
+    // Every number below comes straight from /admin/stats; nothing is estimated or sampled.
+    const kpi = ({ label, value, sub, icon, cls = '', href }) => {
+      const inner = `<div class="kpi-icon">${icon}</div><div class="label">${label}</div><div class="value">${value}</div><div class="sub">${sub}</div>`;
+      return href ? `<a class="card kpi ${cls}" href="${href}">${inner}</a>` : `<div class="card kpi ${cls}">${inner}</div>`;
+    };
     const maxStatus = Math.max(1, ...Object.values(s.orders_by_status));
+    const attention = [];
+    if (s.payments_to_verify) attention.push({ icon: ICONS.clock, tone: '', title: `${plural(s.payments_to_verify, 'payment')} to verify`, text: 'Customers say they paid. Check your UPI app, then confirm.', href: '#/orders?payment=verifying' });
+    if (s.sla_breaches) attention.push({ icon: ICONS.alert, tone: 'danger', title: `${plural(s.sla_breaches, 'order')} past the 24-hour promise`, text: 'Look for red timers in Orders and deliver these first.', href: '#/orders?status=' });
+    if (s.deliveries_paused) attention.push({ icon: ICONS.pause, tone: '', title: 'New orders are paused', text: 'Customers can browse but can’t order. Resume in Service areas.', href: '#/areas' });
+    if (s.active_zones === 0) attention.push({ icon: ICONS.pin, tone: 'danger', title: 'No live delivery areas', text: 'Customers can browse and check prices but can’t order until you add one.', href: '#/areas' });
+
     root.innerHTML = `
       <div class="kpis">
-        ${kpi('Orders today', s.orders_today, `${s.orders_total} all-time`, ICONS.box)}
-        ${kpi('Paid today', rupees(s.revenue_today_paise), `${rupees(s.revenue_paise)} all-time`, ICONS.rupee)}
-        ${kpi('Payments to verify', s.payments_to_verify, 'Customers who say they paid', ICONS.clock, s.payments_to_verify ? 'alert' : '')}
-        ${kpi('SLA breaches', s.sla_breaches, 'Paid orders past 24 hours', ICONS.alert, s.sla_breaches ? 'danger' : '')}
-        ${kpi('Live areas', `${s.active_zones}<small class="muted" style="font-size:14px"> / ${s.total_zones}</small>`, s.deliveries_paused ? 'New orders paused' : `<span class="dot dot-live"></span> 24-hr SLA active`, ICONS.pin, s.deliveries_paused ? 'alert' : '')}
-        ${kpi('Customers', s.users_total, `${s.active_banners} banners live`, ICONS.users)}
+        ${kpi({ label: 'Orders today', value: s.orders_today, sub: `${s.orders_total.toLocaleString('en-IN')} all-time`, icon: ICONS.box, href: '#/orders?status=' })}
+        ${kpi({ label: 'Revenue today', value: rupees(s.revenue_today_paise), sub: `Paid orders placed today · ${rupees(s.revenue_paise)} all-time`, icon: ICONS.rupee })}
+        ${kpi({ label: 'Payments to verify', value: s.payments_to_verify, sub: s.payments_to_verify ? 'Customers who say they paid' : 'All caught up', icon: ICONS.clock, cls: s.payments_to_verify ? 'warn' : '', href: '#/orders?payment=verifying' })}
+        ${kpi({ label: 'SLA breaches', value: s.sla_breaches, sub: 'Open orders past their 24-hour deadline', icon: ICONS.alert, cls: s.sla_breaches ? 'danger' : '' })}
+        ${kpi({ label: 'Live areas', value: `${s.active_zones}<small> / ${s.total_zones}</small>`, sub: s.deliveries_paused ? '<span class="dot dot-paused"></span> New orders paused' : s.active_zones ? '<span class="dot dot-live"></span> 24-hour SLA active' : 'Add an area to take orders', icon: ICONS.pin, cls: s.deliveries_paused ? 'warn' : '', href: '#/areas' })}
+        ${kpi({ label: 'Customers', value: s.users_total.toLocaleString('en-IN'), sub: `${plural(s.active_banners, 'banner')} live`, icon: ICONS.users, href: '#/users' })}
       </div>
       <div class="overview-grid">
         <div class="card">
-          <div class="card-head"><h3>Recent orders</h3><a class="btn btn-ghost btn-sm" href="#/orders">View all</a></div>
-          <div class="table-wrap">${recent.items.length ? `<table><tbody>${recent.items.map(orderRow).join('')}</tbody></table>` : emptyState(ICONS.box, 'No orders yet', 'New orders appear here the moment they are placed.')}</div>
+          <div class="card-head"><h3>Recent orders</h3><a class="btn btn-ghost btn-sm" href="#/orders?status=">View all ${ICONS.chevron}</a></div>
+          <div class="table-wrap">${recent.items.length ? `<table class="stack"><thead><tr><th>Order</th><th>Customer</th><th class="right">Total</th><th>Status</th></tr></thead><tbody>${recent.items.map(orderRowCompact).join('')}</tbody></table>` : emptyState(ICONS.box, 'No orders yet', 'New orders appear here the moment they are placed.')}</div>
         </div>
-        <div class="card">
-          <div class="card-head"><h3>Pipeline</h3></div>
-          <div class="status-bars">
-            ${Object.entries(s.orders_by_status).map(([k, v]) => `<div class="status-bar"><span>${STATUS[k]}</span><div class="track"><div class="fill" style="width:${(v / maxStatus) * 100}%;background:${k === 'delivered' ? 'var(--sla)' : k === 'printing' ? 'var(--amber)' : k === 'cancelled' ? 'var(--error)' : 'var(--primary-bright)'}"></div></div><b class="num">${v}</b></div>`).join('')}
+        <div class="overview-side">
+          <div class="card">
+            <div class="card-head"><h3>Needs attention</h3>${attention.length ? `<span class="sub">${attention.length}</span>` : ''}</div>
+            <div class="attention">${attention.length
+              ? attention.map((a) => `<a class="attention-row" href="${a.href}"><span class="a-icon ${a.tone}">${a.icon}</span><span><b>${esc(a.title)}</b><small>${esc(a.text)}</small></span><span class="chev">${ICONS.chevron}</span></a>`).join('')
+              : `<div class="attention-row"><span class="a-icon ok">${ICONS.check}</span><span><b>Nothing waiting on you</b><small>No payments to verify and no late orders.</small></span></div>`}</div>
           </div>
-          ${s.active_zones === 0 ? `<div style="padding:0 20px 20px"><div class="alert alert-warn">No live delivery areas yet, so customers can browse but can't order. <a href="#/areas">Add an area</a></div></div>` : ''}
-          ${s.deliveries_paused ? `<div style="padding:0 20px 20px"><div class="alert alert-warn">New orders are paused. <a href="#/areas">Resume</a></div></div>` : ''}
+          <div class="card">
+            <div class="card-head"><h3>Pipeline</h3><span class="sub">All orders by status</span></div>
+            <div class="status-bars">
+              ${Object.entries(s.orders_by_status).map(([k, v]) => `<a class="status-bar" href="#/orders?status=${k}"><span>${esc(STATUS[k] || k)}</span><div class="track"><div class="fill f-${k}" style="width:${(v / maxStatus) * 100}%"></div></div><b class="num">${v}</b></a>`).join('')}
+            </div>
+          </div>
         </div>
       </div>`;
     bindOrderRows(root);
@@ -300,68 +450,129 @@
 
   // ------------------------------------------------------------------ orders
   const orderState = { status: '', payment: '', q: '', page: 1 };
+  const STATUS_ORDER = Object.keys(STATUS);
 
   function orderRow(o) {
     const c = o.customer || {};
-    return `<tr class="clickable" data-order="${o.id}">
+    return `<tr class="clickable" data-order="${o.id}" tabindex="0" aria-label="Open order ${esc(o.code)}">
       <td><div class="mono">${esc(o.code)}</div><div class="cell-sub">${fmtDate(o.created_at)}</div></td>
-      <td><div class="cell-main">${esc(c.full_name || o.address?.full_name || '—')}</div><div class="cell-sub">${esc(c.email || '')}</div></td>
-      <td><div class="cell-main">${esc(o.service_name)}</div><div class="cell-sub">${esc(o.quote?.summary || '')} · ${esc(o.pin_code)}</div></td>
-      <td class="num cell-main">${rupees(o.total_paise)}</td>
-      <td>${badge(o.payment_status, PAYMENT[o.payment_status] || o.payment_status)}</td>
-      <td>${badge(o.status, STATUS[o.status] || o.status)}<div>${slaTimer(o.sla_deadline, o.status)}</div></td>
+      <td data-label="Customer"><div><div class="cell-main">${esc(c.full_name || o.address?.full_name || '—')}</div><div class="cell-sub">${esc(c.email || '')}</div></div></td>
+      <td data-label="Service"><div><div class="cell-main">${esc(o.service_name)}</div><div class="cell-sub">${esc(o.quote?.summary || '')} · ${esc(o.pin_code)}</div></div></td>
+      <td data-label="Total" class="num cell-main right">${rupees(o.total_paise)}</td>
+      <td data-label="Payment">${badge(o.payment_status, PAYMENT[o.payment_status] || o.payment_status)}</td>
+      <td data-label="Status"><div class="cell-stack">${badge(o.status, STATUS[o.status] || o.status)}${slaTimer(o.sla_deadline, o.status)}</div></td>
+    </tr>`;
+  }
+  /** Narrow row for the overview card: service folds under the customer, payment sits with status. */
+  function orderRowCompact(o) {
+    const c = o.customer || {};
+    return `<tr class="clickable" data-order="${o.id}" tabindex="0" aria-label="Open order ${esc(o.code)}">
+      <td><div class="mono">${esc(o.code)}</div><div class="cell-sub">${fmtDate(o.created_at)}</div></td>
+      <td data-label="Customer"><div><div class="cell-main">${esc(c.full_name || o.address?.full_name || '—')}</div><div class="cell-sub">${esc(o.service_name)} · ${esc(o.pin_code)}</div></div></td>
+      <td data-label="Total" class="num cell-main right">${rupees(o.total_paise)}</td>
+      <td data-label="Status"><div class="cell-stack">${badge(o.status, STATUS[o.status] || o.status)}${o.payment_status === 'paid' ? slaTimer(o.sla_deadline, o.status) : badge(o.payment_status, PAYMENT[o.payment_status] || o.payment_status)}</div></td>
     </tr>`;
   }
   function bindOrderRows(root) {
-    $$('[data-order]', root).forEach((tr) => tr.addEventListener('click', () => openOrder(Number(tr.dataset.order))));
+    $$('[data-order]', root).forEach((tr) => {
+      tr.addEventListener('click', () => openOrder(Number(tr.dataset.order)));
+      tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openOrder(Number(tr.dataset.order)); } });
+    });
   }
 
-  async function renderOrders(root) {
+  // Keep the address bar in step with the filters so a filtered list can be bookmarked or shared.
+  function syncOrderHash() {
+    const p = new URLSearchParams();
+    if (orderState.status) p.set('status', orderState.status);
+    if (orderState.payment) p.set('payment', orderState.payment);
+    if (orderState.q) p.set('q', orderState.q);
+    const hash = `#/orders${p.toString() ? `?${p}` : ''}`;
+    if (location.hash !== hash) history.replaceState(null, '', hash);
+    currentHash = hash;
+  }
+
+  async function renderOrders(root, params = new URLSearchParams()) {
+    if (params.has('status') || params.has('payment') || params.has('q')) {
+      orderState.status = STATUS[params.get('status')] ? params.get('status') : '';
+      orderState.payment = PAYMENT[params.get('payment')] ? params.get('payment') : '';
+      orderState.q = (params.get('q') || '').slice(0, 80);
+      orderState.page = 1;
+    }
+    $('#global-q').value = orderState.q;
+    root.innerHTML = `<div class="card"><table><tbody>${skeletonRows(6)}</tbody></table></div>`;
     const stats = await api('/admin/stats').catch(() => null);
     const counts = stats?.orders_by_status || {};
+    const toVerify = stats?.payments_to_verify || 0;
     root.innerHTML = `
       <div class="toolbar">
-        <div class="search">${ICONS.search}<input id="order-q" placeholder="Search code, email, name or pin" value="${esc(orderState.q)}" /></div>
-        <select id="order-pay" aria-label="Payment filter">
+        <div class="search">${ICONS.search}<label class="sr-only" for="order-q">Search orders</label><input id="order-q" type="search" placeholder="Search code, email, name or pin" value="${esc(orderState.q)}" maxlength="80" /></div>
+        <label class="sr-only" for="order-pay">Payment</label>
+        <select id="order-pay">
           <option value="">All payments</option>
           ${Object.entries(PAYMENT).map(([k, v]) => `<option value="${k}" ${orderState.payment === k ? 'selected' : ''}>${v}</option>`).join('')}
         </select>
+        <span class="spacer"></span>
+        <button class="chip warn ${orderState.payment === 'verifying' ? 'active' : ''}" id="quick-verify" aria-pressed="${orderState.payment === 'verifying'}">${ICONS.clock} Needs verification <span class="count">${toVerify}</span></button>
+        <button class="btn btn-ghost btn-sm hidden" id="order-clear">Clear filters</button>
       </div>
-      <div class="chips" style="margin-bottom:16px" id="order-chips">
-        <button class="chip ${!orderState.status ? 'active' : ''}" data-status="">All <span class="count">${stats?.orders_total ?? ''}</span></button>
-        ${Object.entries(STATUS).map(([k, v]) => `<button class="chip ${orderState.status === k ? 'active' : ''}" data-status="${k}">${v} <span class="count">${counts[k] ?? ''}</span></button>`).join('')}
+      <div class="chips" style="margin-bottom:12px" id="order-chips" role="group" aria-label="Order status">
+        <button class="chip ${!orderState.status ? 'active' : ''}" data-status="" aria-pressed="${!orderState.status}">All <span class="count">${stats?.orders_total ?? ''}</span></button>
+        ${Object.entries(STATUS).map(([k, v]) => `<button class="chip ${orderState.status === k ? 'active' : ''}" data-status="${k}" aria-pressed="${orderState.status === k}">${v} <span class="count">${counts[k] ?? ''}</span></button>`).join('')}
       </div>
-      <div class="card"><div class="table-wrap"><table>
-        <thead><tr><th>Order</th><th>Customer</th><th>Service</th><th>Total</th><th>Payment</th><th>Status / SLA</th></tr></thead>
+      <p class="result-line" id="order-result" aria-live="polite"></p>
+      <div class="card"><div class="table-wrap"><table class="stack">
+        <thead><tr><th>Order</th><th>Customer</th><th>Service</th><th class="right">Total</th><th>Payment</th><th>Status / SLA</th></tr></thead>
         <tbody id="order-body">${skeletonRows(6)}</tbody></table></div>
         <div class="pager hidden" id="order-pager"></div>
       </div>`;
+    let seq = 0;
+    const paintFilters = () => {
+      $$('#order-chips .chip', root).forEach((c) => { const on = c.dataset.status === orderState.status; c.classList.toggle('active', on); c.setAttribute('aria-pressed', String(on)); });
+      const qv = $('#quick-verify', root); const on = orderState.payment === 'verifying';
+      qv.classList.toggle('active', on); qv.setAttribute('aria-pressed', String(on));
+      $('#order-pay', root).value = orderState.payment;
+      $('#order-clear', root).classList.toggle('hidden', !(orderState.status || orderState.payment || orderState.q));
+    };
     const load = async () => {
+      const mine = ++seq;
+      paintFilters();
+      syncOrderHash();
       const params = new URLSearchParams({ page: orderState.page, page_size: 20 });
       if (orderState.status) params.set('status', orderState.status);
       if (orderState.payment) params.set('payment', orderState.payment);
       if (orderState.q) params.set('q', orderState.q);
       const body = $('#order-body', root);
+      const pager = $('#order-pager', root);
       body.innerHTML = skeletonRows(6);
-      const data = await api(`/admin/orders?${params}`);
-      body.innerHTML = data.items.length ? data.items.map(orderRow).join('') : `<tr><td colspan="6">${emptyState(ICONS.box, 'No matching orders', 'Try a different filter or search.')}</td></tr>`;
+      let data;
+      try { data = await api(`/admin/orders?${params}`); } catch (ex) {
+        if (mine !== seq) return;
+        body.innerHTML = `<tr><td colspan="6" class="full">${errorState(ex.message)}</td></tr>`;
+        $('[data-retry]', body).addEventListener('click', load);
+        pager.classList.add('hidden');
+        $('#order-result', root).textContent = '';
+        return;
+      }
+      if (mine !== seq) return; // a newer search or filter already started
+      const filtered = orderState.status || orderState.payment || orderState.q;
+      body.innerHTML = data.items.length ? data.items.map(orderRow).join('') : `<tr><td colspan="6" class="full">${filtered ? emptyState(ICONS.search, 'No matching orders', 'Try a different filter or search.') : emptyState(ICONS.box, 'No orders yet', 'New orders appear here the moment they are placed.')}</td></tr>`;
       bindOrderRows(body);
       tickTimers();
-      const pages = Math.ceil(data.total / data.page_size);
-      const pager = $('#order-pager', root);
+      const pages = Math.max(1, Math.ceil(data.total / data.page_size));
+      const from = data.total ? (data.page - 1) * data.page_size + 1 : 0;
+      const to = Math.min(data.total, data.page * data.page_size);
+      $('#order-result', root).textContent = data.total ? `Showing ${from}–${to} of ${plural(data.total, 'order')}` : '';
       pager.classList.toggle('hidden', pages <= 1);
-      pager.innerHTML = `<span class="muted tiny">Page ${data.page} of ${pages} · ${data.total} orders</span><span style="display:flex;gap:8px"><button class="btn btn-ghost btn-sm" id="pg-prev" ${data.page <= 1 ? 'disabled' : ''}>Previous</button><button class="btn btn-ghost btn-sm" id="pg-next" ${data.page >= pages ? 'disabled' : ''}>Next</button></span>`;
+      pager.innerHTML = `<span class="muted tiny">Page ${data.page} of ${pages}</span><span style="display:flex;gap:8px"><button class="btn btn-ghost btn-sm" id="pg-prev" ${data.page <= 1 ? 'disabled' : ''}>${ICONS.left} Previous</button><button class="btn btn-ghost btn-sm" id="pg-next" ${data.page >= pages ? 'disabled' : ''}>Next ${ICONS.chevron}</button></span>`;
       $('#pg-prev', pager)?.addEventListener('click', () => { orderState.page--; load(); });
       $('#pg-next', pager)?.addEventListener('click', () => { orderState.page++; load(); });
     };
     root._reload = load;
-    $('#order-q', root).addEventListener('input', debounce((e) => { orderState.q = e.target.value.trim(); orderState.page = 1; load(); }));
+    $('#order-q', root).addEventListener('input', debounce((e) => { orderState.q = e.target.value.trim(); orderState.page = 1; $('#global-q').value = orderState.q; load(); }));
     $('#order-pay', root).addEventListener('change', (e) => { orderState.payment = e.target.value; orderState.page = 1; load(); });
-    $$('#order-chips .chip', root).forEach((chip) => chip.addEventListener('click', () => {
-      $$('#order-chips .chip', root).forEach((c) => c.classList.remove('active'));
-      chip.classList.add('active');
-      orderState.status = chip.dataset.status; orderState.page = 1; load();
-    }));
+    $('#quick-verify', root).addEventListener('click', () => { orderState.payment = orderState.payment === 'verifying' ? '' : 'verifying'; orderState.page = 1; load(); });
+    $('#order-clear', root).addEventListener('click', () => { Object.assign(orderState, { status: '', payment: '', q: '', page: 1 }); $('#order-q', root).value = ''; $('#global-q').value = ''; load(); });
+    $$('#order-chips .chip', root).forEach((chip) => chip.addEventListener('click', () => { orderState.status = chip.dataset.status; orderState.page = 1; load(); }));
     await load();
   }
 
@@ -369,63 +580,117 @@
     return Object.entries(prefs || {}).map(([k, v]) => `<dt>${esc(k.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()))}</dt><dd>${esc(v)}</dd>`).join('');
   }
 
+  /** The confirmation an order change needs, or null when it is safe to apply straight away. */
+  function orderChangeConfirm(o, body) {
+    const total = rupees(o.total_paise);
+    if (body.payment_status === 'paid') {
+      return {
+        title: 'Confirm payment received?',
+        message: `Only confirm once ${total} with the note “${o.code}” is in your UPI or bank account.`,
+        detail: o.status === 'awaiting_payment' ? '<p class="alert alert-info">This confirms the order and starts its 24-hour delivery clock.</p>' : '',
+        confirmLabel: 'Yes, mark as paid', danger: false,
+      };
+    }
+    if (body.payment_status === 'failed') {
+      return { title: 'Mark payment as failed?', message: 'Use this when the money didn’t arrive. The customer’s app will show that their last payment didn’t go through.', confirmLabel: 'Mark as failed', danger: true };
+    }
+    const to = body.status;
+    if (!to || to === o.status) return null;
+    if (to === 'cancelled') {
+      return {
+        title: `Cancel ${o.code}?`,
+        message: 'The customer will see this order as cancelled.',
+        detail: o.payment_status === 'paid' ? `<p class="alert alert-warn">Cancelling doesn’t refund the ${total} they paid. Send any refund from your UPI or bank app.</p>` : '',
+        confirmLabel: 'Cancel order', danger: true,
+      };
+    }
+    if (to === 'delivered') {
+      return { title: `Mark ${o.code} as delivered?`, message: 'The customer’s uploaded files are deleted from storage once an order is delivered, as the app promises. This can’t be undone.', confirmLabel: 'Mark delivered', danger: false };
+    }
+    if (STATUS_ORDER.indexOf(to) < STATUS_ORDER.indexOf(o.status)) {
+      return { title: `Move ${o.code} back?`, message: `This moves the order from “${STATUS[o.status]}” back to “${STATUS[to]}”. The customer’s timeline will show the change.`, confirmLabel: `Move to ${STATUS[to]}`, danger: false };
+    }
+    return null;
+  }
+
   async function openOrder(id) {
-    const d = openDrawer(`<div class="drawer-head"><div style="flex:1"><div class="sk" style="width:40%;height:20px"></div></div><button class="icon-btn" data-close>${ICONS.close}</button></div><div class="drawer-body">${'<div class="sk"></div>'.repeat(8)}</div>`);
+    const d = openDrawer(`<div class="drawer-head"><div style="flex:1;display:grid;gap:8px"><div class="sk" style="width:20%"></div><div class="sk" style="width:45%;height:22px"></div></div><button class="icon-btn bare" data-close aria-label="Close">${ICONS.close}</button></div><div class="drawer-body">${'<div class="sk"></div>'.repeat(8)}</div>`);
+    d.el.setAttribute('aria-label', 'Order details');
     let o;
     try { o = await api(`/admin/orders/${id}`); } catch (ex) { toast(ex.message, 'error'); d.close(); return; }
     const paint = () => {
       const a = o.address || {};
       const next = NEXT_STEP[o.status];
       const canVerify = ['pending', 'verifying', 'failed'].includes(o.payment_status) && o.status !== 'cancelled';
+      const paid = o.payment_status === 'paid';
+      // Same rule the API enforces: until payment is verified, only "Awaiting payment" and "Cancelled" are allowed.
+      const allowed = (k) => paid || k === 'cancelled' || k === 'awaiting_payment' || k === o.status;
+      const phone = a.phone || o.customer?.phone;
+      const email = o.customer?.email;
+      d.el.removeAttribute('aria-label');
+      d.el.setAttribute('aria-labelledby', 'order-title');
       d.el.innerHTML = `
         <div class="drawer-head">
           <div style="flex:1;display:grid;gap:6px">
-            <div class="muted tiny">Order</div>
-            <h2 class="mono">${esc(o.code)}</h2>
-            <div style="display:flex;gap:6px;flex-wrap:wrap">${badge(o.status, STATUS[o.status])}${badge(o.payment_status, PAYMENT[o.payment_status])}${slaTimer(o.sla_deadline, o.status)}</div>
+            <div class="muted tiny">Order · placed ${fmtDate(o.created_at)}</div>
+            <h2><span class="mono" id="order-title">${esc(o.code)}</span>${copyBtn(o.code, 'order code')}</h2>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${badge(o.status, STATUS[o.status] || o.status)}${badge(o.payment_status, PAYMENT[o.payment_status] || o.payment_status)}${slaTimer(o.sla_deadline, o.status)}</div>
           </div>
-          <button class="icon-btn" data-close aria-label="Close">${ICONS.close}</button>
+          <button class="icon-btn bare" data-close aria-label="Close">${ICONS.close}</button>
         </div>
         <div class="drawer-body">
-          ${o.payment_status === 'verifying' ? `<div class="alert alert-warn">Customer says they paid${o.payment_ref ? ` · UTR <b class="mono">${esc(o.payment_ref)}</b>` : ''}. Check your UPI app/bank for ${rupees(o.total_paise)} with note “${esc(o.code)}”.</div>` : ''}
+          ${o.payment_status === 'verifying' ? `<div class="alert alert-warn">Customer says they paid${o.payment_ref ? ` · UTR <b class="mono">${esc(o.payment_ref)}</b>${copyBtn(o.payment_ref, 'UTR')}` : ''}. Check your UPI app or bank for ${rupees(o.total_paise)} with the note “${esc(o.code)}”.</div>` : ''}
+          ${o.payment_status === 'failed' ? '<div class="alert alert-error">The last payment attempt failed. The customer can try again from the app.</div>' : ''}
           <div><div class="section-title">Customer</div><dl class="kv">
             <dt>Name</dt><dd>${esc(o.customer?.full_name || a.full_name || '—')}</dd>
-            <dt>Email</dt><dd>${esc(o.customer?.email || '—')}</dd>
-            <dt>Phone</dt><dd><a href="tel:${esc(a.phone)}">${esc(a.phone || '—')}</a></dd>
-            <dt>Deliver to</dt><dd>${esc([a.line1, a.line2, a.landmark, a.city, a.state].filter(Boolean).join(', '))} <b class="num">${esc(a.pin_code)}</b>${a.zone ? ` · ${esc(a.zone)}` : ''}${a.latitude != null ? `<br><a class="btn btn-soft btn-sm map-link" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${a.latitude},${a.longitude}`)}" target="_blank" rel="noopener">${ICONS.pin} Navigate to the pin</a>` : ''}</dd>
+            <dt>Email</dt><dd>${email ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : '—'}</dd>
+            <dt>Phone</dt><dd>${phone ? `<a href="tel:${esc(phone)}">${esc(phone)}</a>${copyBtn(phone, 'phone number')}` : '—'}</dd>
+            <dt>Deliver to</dt><dd>${esc([a.line1, a.line2, a.landmark, a.city, a.state].filter(Boolean).join(', ') || '—')} <b class="num">${esc(a.pin_code || '')}</b>${a.zone ? ` · ${esc(a.zone)}` : ''}${a.latitude != null ? `<br><a class="btn btn-soft btn-sm map-link" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${a.latitude},${a.longitude}`)}" target="_blank" rel="noopener">${ICONS.pin} Navigate to the pin</a>` : ''}</dd>
           </dl></div>
           <div><div class="section-title">${esc(o.service_name)}</div><dl class="kv">${prefsList(o.preferences)}</dl>${o.notes ? `<p class="alert alert-info" style="margin:10px 0 0">“${esc(o.notes)}”</p>` : ''}</div>
           ${o.files.length ? `<div><div class="section-title">Files (${o.files.length})</div><div class="grid" style="gap:8px">${o.files.map((f) => `
             <div class="file-row"><span class="ficon ${f.content_type?.startsWith('image') ? 'img' : ''}">${f.content_type?.startsWith('image') ? 'IMG' : 'PDF'}</span>
-              <div><b>${esc(f.name)}</b><span class="tiny muted">${f.page_count ? `${f.page_count} pages · ` : ''}${f.size_bytes ? (f.size_bytes / 1048576).toFixed(1) + ' MB' : ''}</span></div>
-              <button class="btn btn-soft btn-sm" data-file="${esc(f.upload_id)}">${ICONS.download} Open</button></div>`).join('')}</div></div>` : ''}
+              <div><b title="${esc(f.name)}">${esc(f.name)}</b><span class="tiny muted">${f.page_count ? `${plural(f.page_count, 'page')} · ` : ''}${f.size_bytes ? (f.size_bytes / 1048576).toFixed(1) + ' MB' : ''}</span></div>
+              <button class="btn btn-soft btn-sm" data-file="${esc(f.upload_id)}" aria-label="Open ${esc(f.name)}">${ICONS.download} Open</button></div>`).join('')}</div>
+            <p class="tiny muted" style="margin:8px 0 0">Links expire after a few minutes and files are deleted once the order is delivered.</p></div>` : ''}
           <div><div class="section-title">Bill</div><div class="lines">
             ${(o.quote.lines || []).map((l) => `<div><span>${esc(l.label)}</span><span class="num">${rupees(l.amount)}</span></div>`).join('')}
-            <div><span>${esc(o.quote.delivery_label || 'Delivery')}</span><span class="num">${o.quote.delivery_fee ? rupees(o.quote.delivery_fee) : 'FREE'}</span></div>
-            <div class="total"><span>Total</span><span class="num">${rupees(o.total_paise)}</span></div>
+            <div><span>${esc(o.quote.delivery_label || 'Delivery')}</span><span class="num">${o.quote.delivery_fee ? rupees(o.quote.delivery_fee) : 'Free'}</span></div>
+            <div class="total"><span>${paid ? 'Paid' : 'Total'}</span><span class="num">${rupees(o.total_paise)}</span></div>
           </div></div>
           <div><div class="section-title">Timeline</div><div class="timeline">${(o.status_history || []).map((h) => `<div class="tl"><i></i><div><b>${esc(STATUS[h.status] || h.status)}</b><small>${fmtDate(h.at)}${h.note ? ` · ${esc(h.note)}` : ''}</small></div></div>`).join('')}</div></div>
         </div>
         <div class="drawer-foot">
-          ${canVerify ? `<div style="display:flex;gap:8px"><button class="btn btn-success" style="flex:1" id="act-paid">Mark payment verified</button>${o.payment_status !== 'failed' ? '<button class="btn btn-danger" id="act-failed">Payment failed</button>' : ''}</div>` : ''}
-          ${next && o.payment_status === 'paid' ? `<button class="btn btn-primary" id="act-next">${next[1]} →</button>` : ''}
-          <div style="display:flex;gap:8px">
-            <select id="act-status" style="flex:1">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === o.status ? 'selected' : ''}>${v}</option>`).join('')}</select>
-            <input id="act-note" placeholder="Note (optional)" style="flex:1" />
-            <button class="btn btn-ghost" id="act-set">Update</button>
+          ${canVerify ? `<div class="foot-row"><button class="btn btn-success" id="act-paid">${ICONS.check} Mark payment verified</button>${o.payment_status !== 'failed' ? '<button class="btn btn-danger" id="act-failed">Payment failed</button>' : ''}</div>` : ''}
+          ${next && paid ? `<button class="btn btn-primary" id="act-next">${next[1]} ${ICONS.chevron}</button>` : ''}
+          <span class="foot-label">Change status manually</span>
+          <div class="foot-row">
+            <label class="sr-only" for="act-status">New status</label>
+            <select id="act-status">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === o.status ? 'selected' : ''} ${allowed(k) ? '' : 'disabled'}>${v}${k === o.status ? ' (current)' : allowed(k) ? '' : ' · verify payment first'}</option>`).join('')}</select>
+            <label class="sr-only" for="act-note">Note for the timeline</label>
+            <input id="act-note" placeholder="Note for the timeline (optional)" maxlength="200" />
+            <button class="btn btn-ghost" id="act-set" disabled>Update</button>
           </div>
         </div>`;
       $$('[data-close]', d.el).forEach((b) => b.addEventListener('click', d.close));
-      const patch = async (btn, body, msg) => withBusy(btn, async () => {
-        try {
-          o = await api(`/admin/orders/${o.id}`, { method: 'PATCH', body });
-          toast(msg); paint(); tickTimers(); refreshVerifyBadge(); $('#view')._reload?.();
-        } catch (ex) { toast(ex.message, 'error'); }
-      });
-      $('#act-paid', d.el)?.addEventListener('click', (e) => patch(e.currentTarget, { payment_status: 'paid' }, 'Payment verified — 24-hour clock started'));
+      bindCopy(d.el);
+      const patch = async (btn, body, msg) => {
+        const ask = orderChangeConfirm(o, body);
+        if (ask && !(await confirmDialog(ask.message, ask))) return;
+        await withBusy(btn, async () => {
+          try {
+            o = await api(`/admin/orders/${o.id}`, { method: 'PATCH', body });
+            toast(msg); paint(); tickTimers(); refreshVerifyBadge(); $('#view')._reload?.();
+          } catch (ex) { toast(ex.message, 'error'); }
+        });
+      };
+      $('#act-paid', d.el)?.addEventListener('click', (e) => patch(e.currentTarget, { payment_status: 'paid' }, o.status === 'awaiting_payment' ? 'Payment verified. The 24-hour clock has started' : 'Payment verified'));
       $('#act-failed', d.el)?.addEventListener('click', (e) => patch(e.currentTarget, { payment_status: 'failed' }, 'Marked as failed'));
       $('#act-next', d.el)?.addEventListener('click', (e) => patch(e.currentTarget, { status: next[0] }, `Moved to ${STATUS[next[0]]}`));
-      $('#act-set', d.el).addEventListener('click', (e) => patch(e.currentTarget, { status: $('#act-status', d.el).value, note: $('#act-note', d.el).value || null }, 'Order updated'));
+      // The API only records a note together with a status change, so Update waits for a new status.
+      const sel = $('#act-status', d.el);
+      sel.addEventListener('change', () => { $('#act-set', d.el).disabled = sel.value === o.status; });
+      $('#act-set', d.el).addEventListener('click', (e) => patch(e.currentTarget, { status: sel.value, note: $('#act-note', d.el).value.trim() || null }, `Moved to ${STATUS[sel.value]}`));
       $$('[data-file]', d.el).forEach((b) => b.addEventListener('click', () => withBusy(b, async () => {
         try { const { url } = await api(`/admin/uploads/${b.dataset.file}/link`); window.open(url, '_blank', 'noopener'); } catch (ex) { toast(ex.message, 'error'); }
       })));
@@ -457,7 +722,7 @@
       root.innerHTML = `<div class="card">${emptyState(ICONS.image, 'No banners yet', 'Create one to light up the home screen slideshow.')}</div>`;
       return;
     }
-    root.innerHTML = `<p class="muted tiny" style="margin:0 0 12px">Drag cards to change the slideshow order. Banners without pin codes show in every area.</p>
+    root.innerHTML = `<p class="muted tiny" style="margin:0 0 12px">Drag cards, or use the arrow buttons, to change the slideshow order. Banners without pin codes show in every area.</p>
       <div class="banner-grid" id="banner-grid">${banners.map((b, i) => `
         <div class="card banner-card ${b.is_active ? '' : 'inactive'}" draggable="true" data-id="${b.id}">
           <div style="position:relative">${bannerPreview(b, { order: i })}<span class="drag-handle" title="Drag to reorder">${ICONS.grip}</span></div>
@@ -466,7 +731,7 @@
               <label class="switch" title="Show in app"><input type="checkbox" data-toggle="${b.id}" ${b.is_active ? 'checked' : ''} /><span></span></label></div>
             <div class="pin-tags">${b.pin_codes.length ? b.pin_codes.map((p) => `<span class="pin-tag">${esc(p)}</span>`).join('') : '<span class="pin-tag all">All areas</span>'}</div>
             <div class="row"><span class="tiny muted">${b.action_type === 'service' ? `Opens ${esc(serviceName[b.action_value] || b.action_value)}` : b.action_type === 'url' ? `Opens ${esc(b.action_value)}` : 'No tap action'}${b.ends_at ? ` · until ${fmtDate(b.ends_at)}` : ''}</span>
-              <span style="display:flex;gap:6px"><button class="icon-btn" data-edit="${b.id}" aria-label="Edit">${ICONS.edit}</button><button class="icon-btn danger" data-del="${b.id}" aria-label="Delete">${ICONS.trash}</button></span></div>
+              <span class="banner-actions"><button class="icon-btn" data-move="-1" aria-label="Show earlier in the slideshow" title="Move earlier" ${i === 0 ? 'disabled' : ''}>${ICONS.left}</button><button class="icon-btn" data-move="1" aria-label="Show later in the slideshow" title="Move later" ${i === banners.length - 1 ? 'disabled' : ''}>${ICONS.chevron}</button><button class="icon-btn" data-edit="${b.id}" aria-label="Edit banner" title="Edit">${ICONS.edit}</button><button class="icon-btn danger" data-del="${b.id}" aria-label="Delete banner" title="Delete">${ICONS.trash}</button></span></div>
           </div>
         </div>`).join('')}</div>`;
     const byId = Object.fromEntries(banners.map((b) => [b.id, b]));
@@ -495,16 +760,33 @@
       $$('.drop-target', grid).forEach((c) => c.classList.remove('drop-target'));
       if (over && over !== dragged) over.classList.add('drop-target');
     });
+    const saveOrder = async () => {
+      const cards = $$('.banner-card', grid);
+      const ids = cards.map((c) => Number(c.dataset.id));
+      $$('.banner-card .order', grid).forEach((el, i) => { el.textContent = `#${i + 1}`; });
+      cards.forEach((c, i) => {
+        $('[data-move="-1"]', c).disabled = i === 0;
+        $('[data-move="1"]', c).disabled = i === cards.length - 1;
+      });
+      try { await api('/admin/banners/reorder', { method: 'POST', body: { ids } }); toast('Slideshow order saved'); } catch (ex) { toast(ex.message, 'error'); renderBanners(root); }
+    };
     grid.addEventListener('drop', async (e) => {
       e.preventDefault();
       const over = e.target.closest('.banner-card');
       if (!dragged || !over || over === dragged) return;
       const cards = $$('.banner-card', grid);
       if (cards.indexOf(dragged) < cards.indexOf(over)) over.after(dragged); else over.before(dragged);
-      const ids = $$('.banner-card', grid).map((c) => Number(c.dataset.id));
-      $$('.banner-card .order', grid).forEach((el, i) => { el.textContent = `#${i + 1}`; });
-      try { await api('/admin/banners/reorder', { method: 'POST', body: { ids } }); toast('Slideshow order saved'); } catch (ex) { toast(ex.message, 'error'); }
+      await saveOrder();
     });
+    // Buttons do the same as dragging, for keyboard and touch users.
+    $$('[data-move]', grid).forEach((btn) => btn.addEventListener('click', async () => {
+      const card = btn.closest('.banner-card');
+      const sibling = btn.dataset.move === '-1' ? card.previousElementSibling : card.nextElementSibling;
+      if (!sibling) return;
+      if (btn.dataset.move === '-1') sibling.before(card); else sibling.after(card);
+      btn.focus();
+      await saveOrder();
+    }));
   }
 
   function bannerPayload(b) {
@@ -977,49 +1259,124 @@
     root.innerHTML = `<div class="service-grid">${Array.from({ length: 4 }, () => '<div class="card card-pad"><div class="sk" style="width:50%;height:20px"></div><div class="sk" style="margin-top:14px"></div><div class="sk" style="margin-top:10px;width:70%"></div></div>').join('')}</div>`;
     serviceCache = null;
     const services = await getServices();
-    root.innerHTML = `<div class="service-grid">${services.map((s) => `
-      <form class="card service-card" data-slug="${esc(s.slug)}">
-        <div class="card-head"><span class="service-icon">${SERVICE_ICONS[s.slug] || ICONS.box}</span><div style="flex:1"><h3>${esc(s.name)}</h3><span class="tiny muted">${s.upload_kind === 'pdf' ? 'PDF upload' : s.upload_kind === 'image' ? 'Photo upload' : s.upload_kind === 'any' ? 'PDF or photo upload' : 'Doorstep pickup'}</span></div>
-          <label class="switch" title="Offered in app"><input type="checkbox" name="is_active" ${s.is_active ? 'checked' : ''} /><span></span></label></div>
+    if (!services.length) {
+      root.innerHTML = `<div class="card">${emptyState(ICONS.box, 'No services yet', 'Services are created when the backend seeds its catalogue on start-up.')}</div>`;
+      return;
+    }
+    const uploadKind = (k) => (k === 'pdf' ? 'PDF upload' : k === 'image' ? 'Photo upload' : k === 'any' ? 'PDF or photo upload' : 'Doorstep pickup');
+    root.innerHTML = `<p class="muted tiny" style="margin:0 0 12px">Edit a card, then save it. The “Offered in app” switch also takes effect when you save.</p>
+      <div class="service-grid">${services.map((s) => `
+      <form class="card service-card ${s.is_active ? '' : 'off'}" data-slug="${esc(s.slug)}" novalidate>
+        <div class="card-head"><span class="service-icon">${SERVICE_ICONS[s.slug] || ICONS.box}</span><div style="flex:1;min-width:0"><h3>${esc(s.name)}</h3><span class="tiny muted">${uploadKind(s.upload_kind)}${s.is_active ? '' : ' · hidden from customers'}</span></div>
+          <label class="switch" title="Offered in app"><span class="sr-only">Offered in app</span><input type="checkbox" name="is_active" ${s.is_active ? 'checked' : ''} /><span></span></label></div>
         <div class="card-pad grid" style="gap:12px">
-          <div class="field-row"><label>Name<input name="name" value="${esc(s.name)}" /></label><label>Badge <span class="field-hint">optional</span><input name="badge" value="${esc(s.badge || '')}" placeholder="New" /></label></div>
-          <label>Tagline<input name="tagline" value="${esc(s.tagline)}" /></label>
+          <div class="field-row"><label>Name<input name="name" value="${esc(s.name)}" required maxlength="80" /></label><label>Badge <span class="field-hint">optional</span><input name="badge" value="${esc(s.badge || '')}" placeholder="New" maxlength="24" /></label></div>
+          <label>Tagline<input name="tagline" value="${esc(s.tagline)}" maxlength="160" /></label>
           <div class="section-title" style="margin:6px 0 0">Rates</div>
-          <div class="rates">${Object.entries(s.pricing).map(([k, v]) => `<label class="rate">${esc(rateLabel(k))}<span class="rs ${k.endsWith('_pct') ? 'pct' : k.endsWith('multiplier') ? 'x' : ''}"><input type="number" min="0" step="0.5" name="rate:${esc(k)}" value="${esc(v)}" /></span></label>`).join('')}</div>
-          <button class="btn btn-brand" type="submit">Save ${esc(s.name)}</button>
+          <div class="rates">${Object.entries(s.pricing).map(([k, v]) => `<label class="rate">${esc(rateLabel(k))}<span class="rs ${k.endsWith('_pct') ? 'pct' : k.endsWith('multiplier') ? 'x' : ''}"><input type="number" min="0" step="0.5" inputmode="decimal" name="rate:${esc(k)}" value="${esc(v)}" required /></span></label>`).join('')}</div>
+          <div class="form-error alert alert-error hidden" role="alert"></div>
+          <div class="save-row"><span class="unsaved hidden">Unsaved changes</span>
+            <span style="display:flex;gap:8px"><button class="btn btn-ghost btn-sm hidden" type="button" data-reset>Discard</button><button class="btn btn-brand" type="submit" disabled aria-label="Save ${esc(s.name)}">Save changes</button></span></div>
         </div>
       </form>`).join('')}</div>`;
-    $$('form[data-slug]', root).forEach((form) => form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const fd = new FormData(form);
-      const pricing = {};
-      for (const [k, v] of fd.entries()) if (k.startsWith('rate:')) pricing[k.slice(5)] = Number(v);
-      const svc = services.find((s) => s.slug === form.dataset.slug);
-      withBusy($('button[type=submit]', form), async () => {
-        try {
-          await api(`/admin/services/${form.dataset.slug}`, { method: 'PUT', body: { name: fd.get('name'), tagline: fd.get('tagline'), badge: fd.get('badge') || null, is_active: form.is_active.checked, sort_order: services.indexOf(svc) + 1, pricing } });
-          serviceCache = null;
-          toast(`${fd.get('name')} saved`);
-        } catch (ex) { toast(ex.message, 'error'); }
+
+    // Snapshot each card so we can tell when it differs from what is saved.
+    const snapshot = (form) => JSON.stringify([...new FormData(form).entries(), ['is_active', form.is_active.checked]]);
+    const saved = new Map();
+    const forms = $$('form[data-slug]', root);
+    const paintDirty = (form) => {
+      const dirty = snapshot(form) !== saved.get(form);
+      form.classList.toggle('dirty', dirty);
+      $('.unsaved', form).classList.toggle('hidden', !dirty);
+      $('[data-reset]', form).classList.toggle('hidden', !dirty);
+      $('button[type=submit]', form).disabled = !dirty;
+      return dirty;
+    };
+    leaveGuard = () => forms.some((f) => f.isConnected && f.classList.contains('dirty'));
+
+    forms.forEach((form) => {
+      saved.set(form, snapshot(form));
+      const initial = new Map([...form.elements].filter((el) => el.name).map((el) => [el, el.type === 'checkbox' ? el.checked : el.value]));
+      form.addEventListener('input', () => paintDirty(form));
+      form.addEventListener('change', () => paintDirty(form));
+      $('[data-reset]', form).addEventListener('click', () => {
+        initial.forEach((v, el) => { if (el.type === 'checkbox') el.checked = v; else el.value = v; });
+        $('.form-error', form).classList.add('hidden');
+        paintDirty(form);
       });
-    }));
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const err = $('.form-error', form);
+        err.classList.add('hidden');
+        const fd = new FormData(form);
+        const pricing = {};
+        let bad = null;
+        for (const [k, v] of fd.entries()) {
+          if (!k.startsWith('rate:')) continue;
+          const n = Number(v);
+          if (v === '' || !Number.isFinite(n) || n < 0) bad = bad || rateLabel(k.slice(5));
+          pricing[k.slice(5)] = n;
+        }
+        if (!String(fd.get('name') || '').trim()) { err.textContent = 'Give the service a name.'; err.classList.remove('hidden'); return; }
+        if (bad) { err.textContent = `Enter a rate of 0 or more for “${bad}”.`; err.classList.remove('hidden'); return; }
+        const svc = services.find((s) => s.slug === form.dataset.slug);
+        withBusy($('button[type=submit]', form), async () => {
+          try {
+            const out = await api(`/admin/services/${form.dataset.slug}`, { method: 'PUT', body: { name: String(fd.get('name')).trim(), tagline: fd.get('tagline'), badge: fd.get('badge') || null, is_active: form.is_active.checked, sort_order: services.indexOf(svc) + 1, pricing } });
+            serviceCache = null;
+            initial.forEach((_, el) => initial.set(el, el.type === 'checkbox' ? el.checked : el.value));
+            saved.set(form, snapshot(form));
+            form.classList.toggle('off', !out.is_active);
+            $('h3', form).textContent = out.name;
+            toast(`${out.name} saved`);
+          } catch (ex) { err.textContent = ex.message; err.classList.remove('hidden'); }
+        }).then(() => paintDirty(form));
+      });
+    });
   }
 
   // ------------------------------------------------------------------ users
   async function renderUsers(root) {
-    root.innerHTML = `<div class="toolbar"><div class="search">${ICONS.search}<input id="user-q" placeholder="Search name, email or phone" /></div></div>
-      <div class="card"><div class="table-wrap"><table><thead><tr><th>Customer</th><th>Phone</th><th>Sign-in</th><th>Orders</th><th>Addresses</th><th>Joined</th><th>Admin</th></tr></thead><tbody id="user-body">${skeletonRows(7)}</tbody></table></div></div>`;
+    root.innerHTML = `<div class="toolbar"><div class="search">${ICONS.search}<label class="sr-only" for="user-q">Search customers</label><input id="user-q" type="search" placeholder="Search name, email or phone" maxlength="80" /></div></div>
+      <p class="result-line" id="user-result" aria-live="polite"></p>
+      <div class="card"><div class="table-wrap"><table class="stack"><thead><tr><th>Customer</th><th>Phone</th><th>Sign-in</th><th class="right">Orders</th><th class="right">Addresses</th><th>Joined</th><th>Admin access</th></tr></thead><tbody id="user-body">${skeletonRows(7)}</tbody></table></div></div>`;
+    let seq = 0;
     const load = async (q = '') => {
-      const users = await api(`/admin/users${q ? `?q=${encodeURIComponent(q)}` : ''}`);
+      const mine = ++seq;
       const body = $('#user-body', root);
+      let users;
+      try { users = await api(`/admin/users${q ? `?q=${encodeURIComponent(q)}` : ''}`); } catch (ex) {
+        if (mine !== seq) return;
+        body.innerHTML = `<tr><td colspan="7" class="full">${errorState(ex.message)}</td></tr>`;
+        $('[data-retry]', body).addEventListener('click', () => load(q));
+        return;
+      }
+      if (mine !== seq) return;
+      // The API returns at most the 200 newest matches.
+      $('#user-result', root).textContent = users.length ? `${plural(users.length, q ? 'match' : 'customer', q ? 'matches' : 'customers')}${users.length >= 200 ? ' · showing the newest 200, search to narrow down' : ''}` : '';
       body.innerHTML = users.length ? users.map((u) => `<tr>
-        <td><div style="display:flex;gap:10px;align-items:center"><span class="avatar">${esc((u.full_name || u.email)[0].toUpperCase())}</span><div><div class="cell-main">${esc(u.full_name || '—')}</div><div class="cell-sub">${esc(u.email)}</div></div></div></td>
-        <td class="num">${esc(u.phone || '—')}</td><td>${u.google ? badge('confirmed', 'Google') : badge('pending', 'Email')}</td>
-        <td class="num cell-main">${u.orders}</td><td class="num">${u.addresses}</td><td class="cell-sub">${fmtDate(u.created_at)}</td>
-        <td><label class="switch"><input type="checkbox" data-admin="${u.id}" ${u.is_admin ? 'checked' : ''} /><span></span></label></td></tr>`).join('')
-        : `<tr><td colspan="7">${emptyState(ICONS.users, 'No customers found', 'Sign-ups from the app show up here.')}</td></tr>`;
+        <td><div style="display:flex;gap:10px;align-items:center;min-width:0"><span class="avatar" aria-hidden="true">${esc((u.full_name || u.email || '?')[0].toUpperCase())}</span><div style="min-width:0"><div class="cell-main">${esc(u.full_name || '—')}</div><div class="cell-sub">${esc(u.email)}</div></div></div></td>
+        <td data-label="Phone" class="num">${esc(u.phone || '—')}</td><td data-label="Sign-in">${u.google ? badge('confirmed', 'Google') : badge('pending', 'Email')}</td>
+        <td data-label="Orders" class="num cell-main right">${u.orders}</td><td data-label="Addresses" class="num right">${u.addresses}</td><td data-label="Joined" class="cell-sub">${fmtDate(u.created_at)}</td>
+        <td data-label="Admin access"><label class="switch switch-brand" title="Admin access"><span class="sr-only">Admin access for ${esc(u.email)}</span><input type="checkbox" data-admin="${u.id}" data-email="${esc(u.email)}" ${u.is_admin ? 'checked' : ''} /><span></span></label></td></tr>`).join('')
+        : `<tr><td colspan="7" class="full">${q ? emptyState(ICONS.search, 'No customers match', 'Try a name, email or phone number.') : emptyState(ICONS.users, 'No customers yet', 'Sign-ups from the app show up here.')}</td></tr>`;
       $$('[data-admin]', body).forEach((input) => input.addEventListener('change', async () => {
-        try { await api(`/admin/users/${input.dataset.admin}`, { method: 'PATCH', body: { is_admin: input.checked } }); toast(input.checked ? 'Admin access granted' : 'Admin access removed'); } catch (ex) { input.checked = !input.checked; toast(ex.message, 'error'); }
+        const grant = input.checked;
+        input.checked = !grant; // stay as-is until confirmed
+        const ok = await confirmDialog(grant
+          ? `${input.dataset.email} will be able to sign in here and see every order, customer, payment and file, change prices, and give admin access to others.`
+          : `${input.dataset.email} will no longer be able to sign in to EzPrint Ops.`, {
+          title: grant ? 'Give admin access?' : 'Remove admin access?',
+          confirmLabel: grant ? 'Give admin access' : 'Remove access',
+          danger: true,
+        });
+        if (!ok) return;
+        input.disabled = true;
+        try {
+          await api(`/admin/users/${input.dataset.admin}`, { method: 'PATCH', body: { is_admin: grant } });
+          input.checked = grant;
+          toast(grant ? 'Admin access granted' : 'Admin access removed');
+        } catch (ex) { toast(ex.message, 'error'); } finally { input.disabled = false; }
       }));
     };
     $('#user-q', root).addEventListener('input', debounce((e) => load(e.target.value.trim())));

@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { ChevronRight, CloudUpload, MapPin, PackageCheck, RefreshCw, RotateCcw, SlidersHorizontal, WifiOff } from 'lucide-react-native';
+import { ChevronRight, CloudUpload, MapPin, PackageCheck, RotateCcw, SlidersHorizontal } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import Animated, {
@@ -20,7 +20,7 @@ import { LocationHeader } from '@/components/home/LocationHeader';
 import { ServiceGrid } from '@/components/home/ServiceGrid';
 import { OrderProgress, SlaCountdown } from '@/components/order/OrderBits';
 import { Button } from '@/components/ui/Button';
-import { SectionTitle, StatusBadge } from '@/components/ui/Common';
+import { ErrorState, SectionTitle, StatusBadge } from '@/components/ui/Common';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Elevation, Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
 import { visualFor } from '@/constants/services';
@@ -151,14 +151,15 @@ export default function HomeScreen() {
           // Guests browse freely (the header already offers an address); signed-in customers
           // without one get this nudge, because checkout needs it.
           <Animated.View entering={FadeInDown.delay(60).springify()} style={styles.pad}>
-            <PressableScale onPress={() => router.push('/location-picker')} style={styles.pinPrompt}>
+            <PressableScale onPress={() => router.push('/location-picker')} style={styles.pinPrompt} accessibilityLabel="Add your delivery address">
               <View style={styles.pinPromptIcon}>
-                <MapPin size={20} color={Palette.cta} />
+                <MapPin size={20} color={Palette.primaryBright} strokeWidth={2.4} />
               </View>
               <View style={styles.flex}>
                 <Text style={styles.pinPromptTitle}>Add your delivery address</Text>
                 <Text style={styles.pinPromptText}>Pin your doorstep on the map to check 24-hour delivery.</Text>
               </View>
+              <ChevronRight size={18} color={Palette.textMuted} strokeWidth={2.4} />
             </PressableScale>
           </Animated.View>
         ) : null}
@@ -173,7 +174,7 @@ export default function HomeScreen() {
               scaleTo={0.98}>
               <View style={styles.activeTop}>
                 <View style={styles.flex}>
-                  <Text style={styles.activeLabel}>{activeOrder.status === 'awaiting_payment' ? 'FINISH YOUR ORDER' : 'TRACK YOUR ORDER'}</Text>
+                  <Text style={styles.activeLabel}>{activeOrder.status === 'awaiting_payment' ? 'Finish your order' : 'Track your order'}</Text>
                   <Text style={styles.activeTitle} numberOfLines={1}>
                     {activeOrder.service_name} · {rupees(activeOrder.total_paise)}
                   </Text>
@@ -231,14 +232,13 @@ export default function HomeScreen() {
             }
           />
           {offline && !services.length ? (
-            <View style={styles.offline}>
-              <WifiOff size={28} color={Palette.textMuted} />
-              <Text style={styles.offlineTitle}>Can’t reach EzPrint</Text>
-              <Text style={styles.offlineText}>
-                {__DEV__ ? 'Check your internet, or make sure the backend is running on your network.' : 'Check your internet connection and try again.'}
-              </Text>
-              <Button label="Try again" variant="ghost" size="md" icon={<RefreshCw size={16} color={Palette.primary} />} onPress={() => { setLoading(true); void loadServices(); }} />
-            </View>
+            <ErrorState
+              text={__DEV__ ? 'Check your internet, or make sure the backend is running on your network.' : 'Check your internet connection and try again.'}
+              onRetry={() => {
+                setLoading(true);
+                void loadServices();
+              }}
+            />
           ) : (
             <ServiceGrid services={services} loading={loading} />
           )}
@@ -296,16 +296,14 @@ const styles = StyleSheet.create({
     padding: Space.lg,
     borderRadius: Radii.lg,
     backgroundColor: Palette.surface,
-    borderWidth: 1,
-    borderColor: Palette.border,
-    borderStyle: 'dashed',
+    ...Elevation.card,
   },
-  pinPromptIcon: { width: 44, height: 44, borderRadius: Radii.md, backgroundColor: Palette.ctaSoft, alignItems: 'center', justifyContent: 'center' },
+  pinPromptIcon: { width: 44, height: 44, borderRadius: Radii.md, backgroundColor: Palette.primarySoft, alignItems: 'center', justifyContent: 'center' },
   pinPromptTitle: { ...Typography.cardTitle, color: Palette.textPrimary },
   pinPromptText: { ...Typography.caption, color: Palette.textMuted, fontFamily: Fonts.medium },
   activeCard: {
     backgroundColor: Palette.surface,
-    borderRadius: Radii.xl,
+    borderRadius: Radii.lg,
     borderWidth: 1,
     borderColor: Palette.borderStrong,
     padding: Space.lg,
@@ -325,11 +323,8 @@ const styles = StyleSheet.create({
   againIcon: { width: 40, height: 40, borderRadius: Radii.md, alignItems: 'center', justifyContent: 'center' },
   againTitle: { ...Typography.cardTitle, color: Palette.textPrimary },
   againMeta: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textMuted, marginTop: Space.xxs },
-  activeLabel: { ...Typography.micro, color: Palette.primaryBright, letterSpacing: 0.8 },
+  activeLabel: { ...Typography.label, color: Palette.primaryBright },
   activeTitle: { ...Typography.cardTitle, color: Palette.textPrimary, marginTop: Space.xxs },
-  offline: { alignItems: 'center', gap: Space.sm, padding: Space.xxl, backgroundColor: Palette.surface, borderRadius: Radii.xl, borderWidth: 1, borderColor: Palette.border },
-  offlineTitle: { ...Typography.cardTitle, color: Palette.textPrimary },
-  offlineText: { ...Typography.caption, color: Palette.textMuted, textAlign: 'center', fontFamily: Fonts.medium, marginBottom: Space.sm },
   howCard: { backgroundColor: Palette.surface, borderRadius: Radii.lg, padding: Space.lg, ...Elevation.card },
   howRow: { flexDirection: 'row', gap: Space.md },
   howRail: { alignItems: 'center', width: 36 },

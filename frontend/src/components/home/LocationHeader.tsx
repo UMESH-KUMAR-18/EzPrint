@@ -60,11 +60,11 @@ export function LocationHeader({ onPressLocation }: { onPressLocation: () => voi
         onPress={onPressLocation}
         style={styles.location}
         scaleTo={0.98}>
-        <View style={[styles.icon, !selected && styles.iconEmpty]}>
+        <View style={styles.icon}>
           {selected ? (
             <LabelIcon label={selected.label} size={18} color={Palette.primaryBright} strokeWidth={2.4} />
           ) : (
-            <MapPin size={18} color={Palette.cta} strokeWidth={2.4} />
+            <MapPin size={18} color={Palette.primaryBright} strokeWidth={2.4} />
           )}
         </View>
         <View style={styles.text}>
@@ -122,7 +122,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  iconEmpty: { backgroundColor: Palette.ctaSoft },
   text: { flex: 1, gap: Space.xxs },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: Space.xs },
   title: { ...Typography.sectionTitle, fontFamily: Fonts.extrabold, color: Palette.textPrimary, flexShrink: 1 },

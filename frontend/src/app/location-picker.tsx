@@ -221,7 +221,7 @@ export default function LocationPickerScreen() {
       </View>
 
       <View style={[styles.panel, { paddingBottom: Math.max(insets.bottom, Space.lg) }]}>
-        <Text style={styles.kicker}>{editing ? 'MOVE THE PIN' : 'SELECT DELIVERY LOCATION'}</Text>
+        <Text style={styles.kicker}>{editing ? 'Move the pin' : 'Select delivery location'}</Text>
         <View style={styles.placeRow}>
           <View style={styles.placeIcon}>
             <Navigation size={18} color={Palette.primaryBright} strokeWidth={2.4} />
@@ -363,7 +363,7 @@ const styles = StyleSheet.create({
     gap: Space.md,
     ...Elevation.stickyBar,
   },
-  kicker: { ...Typography.micro, color: Palette.textMuted, letterSpacing: 0.8 },
+  kicker: { ...Typography.label, color: Palette.textMuted },
   placeRow: { flexDirection: 'row', gap: Space.md, alignItems: 'center' },
   placeIcon: { width: 40, height: 40, borderRadius: Radii.md, backgroundColor: Palette.primarySoft, alignItems: 'center', justifyContent: 'center' },
   placeTitle: { ...Typography.sectionTitle, color: Palette.textPrimary },

@@ -72,7 +72,7 @@ export default function AddressesScreen() {
                   <Text style={styles.label}>{a.label}</Text>
                   {a.is_default ? (
                     <View style={styles.defaultBadge}>
-                      <Text style={styles.defaultText}>DEFAULT</Text>
+                      <Text style={styles.defaultText}>Default</Text>
                     </View>
                   ) : null}
                 </View>
@@ -170,17 +170,17 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Palette.canvas },
   flex: { flex: 1 },
   content: { padding: Layout.screenPadding, gap: Space.md, paddingBottom: Layout.stickyCheckoutBarHeight + Space.xxl },
-  card: { backgroundColor: Palette.surface, borderRadius: Radii.lg, borderWidth: 1, borderColor: Palette.border, padding: Space.lg, gap: Space.sm },
-  cardDefault: { borderColor: Palette.borderStrong, borderWidth: 1.5 },
+  card: { backgroundColor: Palette.surface, borderRadius: Radii.lg, padding: Space.lg, gap: Space.sm, ...Elevation.card },
+  cardDefault: { borderColor: Palette.borderStrong },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: Space.sm },
   labelIcon: { width: 34, height: 34, borderRadius: Radii.sm, backgroundColor: Palette.primarySoft, alignItems: 'center', justifyContent: 'center' },
   label: { ...Typography.cardTitle, color: Palette.textPrimary, flex: 1 },
-  defaultBadge: { backgroundColor: Palette.primary, paddingHorizontal: Space.sm, paddingVertical: Space.xxs, borderRadius: Radii.pill },
-  defaultText: { ...Typography.micro, color: Palette.textInverse, letterSpacing: 0.8 },
+  defaultBadge: { backgroundColor: Palette.primarySoft, paddingHorizontal: Space.sm + 2, paddingVertical: Space.xxs, borderRadius: Radii.pill },
+  defaultText: { ...Typography.caption, color: Palette.primary },
   name: { ...Typography.body, fontFamily: Fonts.bold, color: Palette.textPrimary },
   addr: { ...Typography.body, color: Palette.textSecondary },
-  actions: { flexDirection: 'row', gap: Space.sm, borderTopWidth: 1, borderTopColor: Palette.border, paddingTop: Space.sm, marginTop: Space.xs },
-  action: { flexDirection: 'row', alignItems: 'center', gap: Space.xs, minHeight: 36, paddingHorizontal: Space.sm, borderRadius: Radii.sm },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: Space.xs, borderTopWidth: 1, borderTopColor: Palette.border, paddingTop: Space.sm, marginTop: Space.xs },
+  action: { flexDirection: 'row', alignItems: 'center', gap: Space.xs, minHeight: Layout.minTouchTarget, paddingHorizontal: Space.sm, borderRadius: Radii.sm },
   actionText: { ...Typography.caption, color: Palette.primary, fontFamily: Fonts.bold },
   bar: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: Layout.screenPadding, paddingBottom: Space.xxl, backgroundColor: Palette.surface, ...Elevation.stickyBar },
   confirmRow: { flexDirection: 'row', gap: Space.md },

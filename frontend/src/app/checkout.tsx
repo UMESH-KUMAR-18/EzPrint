@@ -10,16 +10,17 @@ import { DeliveryAlert, DeliveryPill } from '@/components/delivery/DeliveryBits'
 import { labelIcon } from '@/components/order/AddressFormSheet';
 import { AnimatedPrice } from '@/components/ui/AnimatedPrice';
 import { Button } from '@/components/ui/Button';
-import { Card, EmptyState, PulseDot, ScreenHeader } from '@/components/ui/Common';
+import { BillSummary } from '@/components/order/BillSummary';
+import { Card, CardLabel, ChipList, EmptyState, PulseDot, ScreenHeader, StickyBar } from '@/components/ui/Common';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { Elevation, Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
 import { visualFor } from '@/constants/services';
 import { useAuth } from '@/context/AuthContext';
 import { shortAddress, useDelivery } from '@/context/DeliveryContext';
 import { useOrderDraft } from '@/context/OrderDraftContext';
 import { useToast } from '@/context/ToastContext';
-import { deliveryPromise, rupees } from '@/lib/format';
+import { deliveryPromise } from '@/lib/format';
 import { api } from '@/services/api';
 
 function prefLabel(serviceOptions: { key: string; type: string; choices?: { value: string; label: string }[]; label: string; unit?: string | null }[], key: string, value: string | number) {
@@ -110,14 +111,16 @@ export default function CheckoutScreen() {
             {/* address */}
             <Animated.View entering={FadeInDown.delay(Motion.staggerMs).springify()}>
               <Card style={styles.gap}>
-                <View style={styles.rowBetween}>
-                  <Text style={styles.cardLabel}>DELIVER TO</Text>
-                  {addresses && addresses.length > 0 ? (
-                    <PressableScale onPress={() => setPickerOpen(true)} style={styles.changeBtn}>
-                      <Text style={styles.changeText}>{selected ? 'Change' : 'Choose'}</Text>
-                    </PressableScale>
-                  ) : null}
-                </View>
+                <CardLabel
+                  right={
+                    addresses && addresses.length > 0 ? (
+                      <PressableScale onPress={() => setPickerOpen(true)} style={styles.changeBtn} hitSlop={Space.sm} accessibilityLabel={selected ? 'Change delivery address' : 'Choose delivery address'}>
+                        <Text style={styles.changeText}>{selected ? 'Change' : 'Choose'}</Text>
+                      </PressableScale>
+                    ) : undefined
+                  }>
+                  Deliver to
+                </CardLabel>
                 {addresses === null ? (
                   <>
                     <Skeleton width="45%" height={15} />
@@ -166,7 +169,7 @@ export default function CheckoutScreen() {
             {/* summary */}
             <Animated.View entering={FadeInDown.delay(Motion.staggerMs * 2).springify()}>
               <Card style={styles.gap}>
-                <Text style={styles.cardLabel}>ORDER SUMMARY</Text>
+                <CardLabel>Order summary</CardLabel>
                 <View style={styles.serviceRow}>
                   <View style={[styles.serviceIcon, { backgroundColor: v.tint }]}>
                     <ServiceIcon size={22} color={v.ink} />
@@ -176,20 +179,12 @@ export default function CheckoutScreen() {
                     <Text style={styles.addrText}>{quote.summary}</Text>
                   </View>
                 </View>
-                <View style={styles.chips}>
-                  {(quote.preference_labels ?? Object.entries(preferences).map(([k, val]) => prefLabel(service.options as never, k, val))).map(
-                    (label, i) => (
-                      <Text key={`${i}-${label}`} style={styles.chip}>
-                        {label}
-                      </Text>
-                    )
-                  )}
-                </View>
+                <ChipList labels={quote.preference_labels ?? Object.entries(preferences).map(([k, val]) => prefLabel(service.options as never, k, val))} />
                 {files.map((f) => (
                   <View key={f.key} style={styles.fileRow}>
                     {f.mimeType === 'application/pdf' ? <FileText size={16} color={Palette.textMuted} /> : <ImageIcon size={16} color={Palette.textMuted} />}
                     <Text style={styles.fileName} numberOfLines={1}>{f.name}</Text>
-                    {f.pageCount ? <Text style={[styles.fileMeta, Typography.tabularNums]}>{f.pageCount} pp</Text> : null}
+                    {f.pageCount ? <Text style={[styles.fileMeta, Typography.tabularNums]}>{f.pageCount} {f.pageCount === 1 ? 'page' : 'pages'}</Text> : null}
                   </View>
                 ))}
                 {notes ? <Text style={styles.notes}>“{notes}”</Text> : null}
@@ -198,30 +193,7 @@ export default function CheckoutScreen() {
 
             {/* bill */}
             <Animated.View entering={FadeInDown.delay(Motion.staggerMs * 3).springify()}>
-              <Card style={styles.gap}>
-                <Text style={styles.cardLabel}>BILL DETAILS</Text>
-                {quote.lines.map((line, i) => (
-                  <View key={i} style={styles.rowBetween}>
-                    <Text style={styles.billLabel}>{line.label}</Text>
-                    <Text style={[styles.billValue, Typography.tabularNums, line.amount < 0 && { color: Palette.slaSuccess }]}>
-                      {line.amount < 0 ? `−${rupees(-line.amount)}` : rupees(line.amount)}
-                    </Text>
-                  </View>
-                ))}
-                <View style={styles.rowBetween}>
-                  <Text style={styles.billLabel}>{quote.delivery_label}</Text>
-                  {quote.delivery_fee === 0 ? (
-                    <Text style={[styles.billValue, { color: Palette.slaSuccess }]}>FREE</Text>
-                  ) : (
-                    <Text style={[styles.billValue, Typography.tabularNums]}>{rupees(quote.delivery_fee)}</Text>
-                  )}
-                </View>
-                <View style={styles.divider} />
-                <View style={styles.rowBetween}>
-                  <Text style={styles.totalLabel}>To pay</Text>
-                  <Text style={[styles.totalValue, Typography.tabularNums]}>{rupees(quote.total)}</Text>
-                </View>
-              </Card>
+              <BillSummary quote={quote} />
             </Animated.View>
 
             <View style={styles.secure}>
@@ -230,7 +202,7 @@ export default function CheckoutScreen() {
             </View>
           </ScrollView>
 
-          <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, Space.md) }]}>
+          <StickyBar>
             <View style={styles.flex}>
               <AnimatedPrice paise={quote.total} style={styles.barTotal} />
               <Text style={styles.barSub}>Incl. delivery</Text>
@@ -243,7 +215,7 @@ export default function CheckoutScreen() {
               trailing={<ArrowRight size={18} color={Palette.ctaText} strokeWidth={2.6} />}
               style={styles.barBtn}
             />
-          </View>
+          </StickyBar>
         </>
       )}
 
@@ -260,8 +232,6 @@ const styles = StyleSheet.create({
   promise: { flexDirection: 'row', alignItems: 'center', gap: Space.md, backgroundColor: Palette.slaSoft, borderRadius: Radii.lg, padding: Space.lg },
   promiseLabel: { ...Typography.micro, color: Palette.slaSuccess, letterSpacing: 0.8 },
   promiseTitle: { ...Typography.cardTitle, color: Palette.textPrimary, marginTop: Space.xxs },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Space.md },
-  cardLabel: { ...Typography.micro, color: Palette.textMuted, letterSpacing: 0.8 },
   changeBtn: { paddingHorizontal: Space.md, minHeight: 32, justifyContent: 'center', borderRadius: Radii.pill, backgroundColor: Palette.primarySoft },
   changeText: { ...Typography.caption, color: Palette.primary, fontFamily: Fonts.extrabold },
   addrRow: { flexDirection: 'row', gap: Space.md, alignItems: 'flex-start' },
@@ -272,26 +242,13 @@ const styles = StyleSheet.create({
   addAddrTitle: { ...Typography.cardTitle, color: Palette.primary },
   serviceRow: { flexDirection: 'row', alignItems: 'center', gap: Space.md },
   serviceIcon: { width: 44, height: 44, borderRadius: Radii.md, alignItems: 'center', justifyContent: 'center' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Space.xs },
-  chip: { ...Typography.caption, color: Palette.primary, backgroundColor: Palette.primarySoft, paddingHorizontal: Space.sm, paddingVertical: Space.xs, borderRadius: Radii.pill, overflow: 'hidden' },
   fileRow: { flexDirection: 'row', alignItems: 'center', gap: Space.sm },
   fileName: { ...Typography.caption, color: Palette.textSecondary, flex: 1, fontFamily: Fonts.medium },
-  fileMeta: { ...Typography.micro, color: Palette.textMuted },
+  fileMeta: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textMuted },
   notes: { ...Typography.caption, color: Palette.textSecondary, fontStyle: 'italic', fontFamily: Fonts.medium },
-  billLabel: { ...Typography.body, color: Palette.textSecondary, flex: 1 },
-  billValue: { ...Typography.body, fontFamily: Fonts.bold, color: Palette.textPrimary },
-  divider: { height: 1, backgroundColor: Palette.border, borderStyle: 'dashed' },
-  totalLabel: { ...Typography.cardTitle, color: Palette.textPrimary },
-  totalValue: { ...Typography.price, color: Palette.textPrimary },
   secure: { flexDirection: 'row', alignItems: 'center', gap: Space.sm, justifyContent: 'center' },
   secureText: { ...Typography.caption, color: Palette.textMuted, fontFamily: Fonts.medium },
-  bar: { position: 'absolute', left: 0, right: 0, bottom: 0, minHeight: Layout.stickyCheckoutBarHeight, flexDirection: 'row', alignItems: 'center', gap: Space.md, paddingHorizontal: Layout.screenPadding, paddingTop: Space.md, backgroundColor: Palette.surface, ...Elevation.stickyBar },
-  barTotal: { color: Palette.textPrimary, fontSize: 22 },
+  barTotal: { color: Palette.textPrimary },
   barSub: { ...Typography.caption, color: Palette.textMuted, fontFamily: Fonts.medium },
   barBtn: { minWidth: 170 },
-  pickRow: { flexDirection: 'row', alignItems: 'center', gap: Space.md, padding: Space.md, borderRadius: Radii.md, borderWidth: 1.5, borderColor: Palette.border },
-  pickRowActive: { borderColor: Palette.primaryBright, backgroundColor: Palette.primarySoft },
-  pickRowDisabled: { opacity: 0.6 },
-  soon: { flexDirection: 'row', alignItems: 'center', gap: Space.xs, marginTop: Space.xs },
-  soonText: { ...Typography.micro, color: Palette.primaryBright },
 });

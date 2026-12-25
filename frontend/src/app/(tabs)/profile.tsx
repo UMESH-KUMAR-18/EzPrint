@@ -1,17 +1,17 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
 import {
   ChevronRight,
   CircleHelp,
+  FileLock2,
   KeyRound,
   LogIn,
   LogOut,
-  Mail,
   MapPinHouse,
   Pencil,
   Phone,
   ReceiptText,
   ShieldCheck,
+  Trash2,
   type LucideIcon,
 } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
@@ -21,10 +21,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
-import { EmptyState } from '@/components/ui/Common';
+import { ChipList, EmptyState } from '@/components/ui/Common';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { TextField } from '@/components/ui/TextField';
-import { Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Elevation, Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { initials } from '@/lib/format';
@@ -54,6 +54,7 @@ export default function ProfileScreen() {
   const [addressCount, setAddressCount] = useState<number | null>(null);
   const [editOpen, setEditOpen] = useState(false);
   const [confirmOut, setConfirmOut] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [errors, setErrors] = useState<{ name?: string; phone?: string }>({});
@@ -115,32 +116,37 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Animated.View entering={FadeInDown.springify()}>
-          <LinearGradient colors={[Palette.primary, Palette.primaryBright]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
-            <View style={styles.heroRing} />
-            <View style={styles.heroTop}>
-              <View style={styles.avatar}>
-                <Text style={styles.avatarText}>{initials(user.full_name, user.email)}</Text>
-              </View>
-              <PressableScale accessibilityLabel="Edit profile" onPress={openEdit} style={styles.editBtn}>
-                <Pencil size={14} color={Palette.primary} strokeWidth={2.6} />
-                <Text style={styles.editText}>Edit</Text>
-              </PressableScale>
+        <Animated.View entering={FadeInDown.springify()} style={styles.hero}>
+          <View style={styles.heroTop}>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>{initials(user.full_name, user.email)}</Text>
             </View>
-            <Text style={styles.name}>{user.full_name || 'Add your name'}</Text>
+            <View style={styles.flex}>
+              <Text style={styles.name} numberOfLines={1}>
+                {user.full_name || 'Add your name'}
+              </Text>
+              <Text style={styles.info} numberOfLines={1}>
+                {user.email}
+              </Text>
+            </View>
+            <PressableScale accessibilityLabel="Edit profile" onPress={openEdit} style={styles.editBtn} hitSlop={Space.xs}>
+              <Pencil size={14} color={Palette.primary} strokeWidth={2.6} />
+              <Text style={styles.editText}>Edit</Text>
+            </PressableScale>
+          </View>
+          <View style={styles.heroDivider} />
+          {user.phone ? (
             <View style={styles.infoRow}>
-              <Mail size={14} color={Palette.inverseMuted} />
-              <Text style={styles.info} numberOfLines={1}>{user.email}</Text>
+              <Phone size={16} color={Palette.textMuted} strokeWidth={2.2} />
+              <Text style={[styles.info, Typography.tabularNums]}>{user.phone}</Text>
             </View>
-            <View style={styles.infoRow}>
-              <Phone size={14} color={Palette.inverseMuted} />
-              <Text style={[styles.info, Typography.tabularNums]}>{user.phone || 'Add a mobile number'}</Text>
-            </View>
-            <View style={styles.chips}>
-              {user.has_google ? <Text style={styles.chip}>Google linked</Text> : null}
-              {user.has_password ? <Text style={styles.chip}>Email & password</Text> : null}
-            </View>
-          </LinearGradient>
+          ) : (
+            <PressableScale onPress={openEdit} scaleTo={0.99} style={styles.infoRow} accessibilityLabel="Add a mobile number">
+              <Phone size={16} color={Palette.primaryBright} strokeWidth={2.2} />
+              <Text style={[styles.info, styles.infoAction]}>Add a mobile number</Text>
+            </PressableScale>
+          )}
+          <ChipList labels={[...(user.has_google ? ['Google linked'] : []), ...(user.has_password ? ['Email & password'] : [])]} />
         </Animated.View>
 
         <View style={styles.group}>
@@ -155,7 +161,7 @@ export default function ProfileScreen() {
             subtitle={user.has_password ? 'Confirmed with a code sent to your email' : 'Log in with email too, not just Google'}
             onPress={() => router.push('/change-password')}
           />
-          <Row index={3} icon={ShieldCheck} title="Privacy" subtitle="Your files are private and only used for your order" onPress={() => toast.show('Only you and our print team can open your files.', 'info')} />
+          <Row index={3} icon={ShieldCheck} title="Privacy" subtitle="How we handle your files and payments" onPress={() => setPrivacyOpen(true)} />
         </View>
         <View style={styles.group}>
           <Row index={4} icon={CircleHelp} title="Help & support" subtitle="FAQs, WhatsApp and call" onPress={() => router.push('/help')} />
@@ -170,6 +176,25 @@ export default function ProfileScreen() {
         <TextField label="Full name" value={name} onChangeText={setName} error={errors.name} autoComplete="name" />
         <TextField label="Mobile number" value={phone} onChangeText={(t) => setPhone(t.replace(/[^\d+]/g, ''))} error={errors.phone} keyboardType="phone-pad" maxLength={13} style={Typography.tabularNums} />
         <TextField label="Email" value={user.email} editable={false} hint="Email is your login and can’t be changed." />
+      </BottomSheet>
+
+      {/* Every line here describes how the app and server behave today (see Help → FAQs). */}
+      <BottomSheet visible={privacyOpen} onClose={() => setPrivacyOpen(false)} title="Your privacy" subtitle="What happens to your files and payments." scrollable={false}>
+        {[
+          { icon: FileLock2, title: 'Private files', text: 'Your files are stored privately. Only you and our print team can open them.' },
+          { icon: Trash2, title: 'Deleted after delivery', text: 'We delete your files as soon as your order is delivered.' },
+          { icon: ShieldCheck, title: 'Your UPI PIN stays with you', text: 'You pay in your own UPI app. We never see your UPI PIN.' },
+        ].map(({ icon: Icon, title, text }) => (
+          <View key={title} style={styles.privacyRow}>
+            <View style={styles.rowIcon}>
+              <Icon size={20} color={Palette.primaryBright} />
+            </View>
+            <View style={styles.flex}>
+              <Text style={styles.rowTitle}>{title}</Text>
+              <Text style={styles.rowSub}>{text}</Text>
+            </View>
+          </View>
+        ))}
       </BottomSheet>
 
       <BottomSheet visible={confirmOut} onClose={() => setConfirmOut(false)} title="Sign out?" subtitle="You can sign back in anytime." scrollable={false}>
@@ -196,23 +221,23 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   guest: { flex: 1, justifyContent: 'center' },
   content: { padding: Layout.screenPadding, paddingBottom: Layout.tabBarHeight + Space.section + Space.xl, gap: Space.lg },
-  hero: { borderRadius: Radii.sheet, padding: Space.xl, overflow: 'hidden', gap: Space.xs },
-  heroRing: { position: 'absolute', width: 260, height: 260, borderRadius: Radii.pill, borderWidth: 1, borderColor: Palette.heroGlow, right: -90, top: -110 },
-  heroTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: Space.md },
-  avatar: { width: 68, height: 68, borderRadius: Radii.pill, backgroundColor: Palette.surface, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { ...Typography.heroTitle, color: Palette.primary },
-  editBtn: { flexDirection: 'row', alignItems: 'center', gap: Space.xs, backgroundColor: Palette.surface, paddingHorizontal: Space.md, minHeight: 36, borderRadius: Radii.pill },
-  editText: { ...Typography.caption, color: Palette.primary, fontFamily: Fonts.extrabold },
-  name: { ...Typography.heroTitle, fontSize: 24, color: Palette.textInverse },
-  infoRow: { flexDirection: 'row', alignItems: 'center', gap: Space.sm },
-  info: { ...Typography.body, color: Palette.inverseMuted, flexShrink: 1 },
-  chips: { flexDirection: 'row', gap: Space.xs, marginTop: Space.sm },
-  chip: { ...Typography.micro, color: Palette.textInverse, backgroundColor: Palette.primary, paddingHorizontal: Space.sm, paddingVertical: Space.xxs, borderRadius: Radii.pill, overflow: 'hidden' },
-  group: { backgroundColor: Palette.surface, borderRadius: Radii.lg, borderWidth: 1, borderColor: Palette.border, overflow: 'hidden' },
+  hero: { backgroundColor: Palette.surface, borderRadius: Radii.lg, padding: Space.lg, gap: Space.sm, ...Elevation.card },
+  heroTop: { flexDirection: 'row', alignItems: 'center', gap: Space.md },
+  avatar: { width: 56, height: 56, borderRadius: Radii.pill, backgroundColor: Palette.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { ...Typography.title, color: Palette.primary },
+  editBtn: { flexDirection: 'row', alignItems: 'center', gap: Space.xs, backgroundColor: Palette.primarySoft, paddingHorizontal: Space.md, minHeight: 36, borderRadius: Radii.pill },
+  editText: { ...Typography.label, color: Palette.primary, fontFamily: Fonts.bold },
+  name: { ...Typography.title, color: Palette.textPrimary },
+  heroDivider: { height: 1, backgroundColor: Palette.border, marginVertical: Space.xs },
+  infoRow: { flexDirection: 'row', alignItems: 'center', gap: Space.sm, minHeight: Space.xxl },
+  info: { ...Typography.body, color: Palette.textSecondary, flexShrink: 1 },
+  infoAction: { color: Palette.primaryBright, fontFamily: Fonts.bold },
+  group: { backgroundColor: Palette.surface, borderRadius: Radii.lg, overflow: 'hidden', ...Elevation.card },
   row: { flexDirection: 'row', alignItems: 'center', gap: Space.md, padding: Space.lg, minHeight: Layout.minTouchTarget + Space.lg },
   rowIcon: { width: 40, height: 40, borderRadius: Radii.md, backgroundColor: Palette.primarySoft, alignItems: 'center', justifyContent: 'center' },
   rowTitle: { ...Typography.cardTitle, color: Palette.textPrimary },
   rowSub: { ...Typography.caption, color: Palette.textMuted, fontFamily: Fonts.medium, marginTop: Space.xxs },
   version: { ...Typography.caption, color: Palette.textMuted, textAlign: 'center' },
   confirmRow: { flexDirection: 'row', gap: Space.md },
+  privacyRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Space.md },
 });

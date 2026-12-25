@@ -12,6 +12,7 @@ import { StatusBar } from 'expo-status-bar';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
+import { ReducedMotionConfig, ReduceMotion } from 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Fonts, Palette } from '@/constants/designTokens';
@@ -45,6 +46,8 @@ export default function RootLayout() {
     <GestureHandlerRootView style={styles.fill}>
       {/* Owns keyboard insets on both platforms (Android's own resize is turned off), so screens
           never double-offset the keyboard and leave a blank band above it. */}
+      {/* Entrances, springs, shimmers and ambient loops all follow the phone's "reduce motion" setting. */}
+      <ReducedMotionConfig mode={ReduceMotion.System} />
       <KeyboardProvider>
       <SafeAreaProvider>
         <ThemeProvider value={theme}>
@@ -68,6 +71,7 @@ export default function RootLayout() {
                     <Stack.Screen name="order/[id]" />
                     <Stack.Screen name="addresses" />
                     <Stack.Screen name="help" />
+                    <Stack.Screen name="change-password" />
                     <Stack.Screen name="location-picker" options={{ animation: 'slide_from_bottom' }} />
                   </Stack>
                 </OrderDraftProvider>

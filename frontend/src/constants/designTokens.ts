@@ -130,8 +130,8 @@ export const Fonts = {
  * Type scale (mobile), sized to match Blinkit's app: section headers 20, card titles 16, body 15,
  * small print 13. Headlines use tight leading (~1.15×) and negative tracking; body copy ~1.45×.
  * Sentence case everywhere except `micro`.
- *   jumbo 36 · display 30 · heroTitle 24 · title 20 · sectionTitle 20 · price 22 · cardTitle 16 · button 16
- *   body 15 · label 13 · caption 13 · micro 11
+ *   amount 40 · jumbo 36 · display 30 · heroTitle 24 · title 20 · sectionTitle 20 · price 22 · cardTitle 16
+ *   button 16 · buttonSm 14 · body 15 · label 13 · caption 13 · micro 11
  */
 export const Typography = {
   tabularNums: { fontVariant: ['tabular-nums'] } as TextStyle,
@@ -167,6 +167,14 @@ export const Typography = {
     letterSpacing: -0.4,
     fontVariant: ['tabular-nums'],
   } as TextStyle,
+  /** The one big number on the payment screen ("₹93"). */
+  amount: {
+    fontFamily: Fonts.extrabold,
+    fontSize: 40,
+    lineHeight: 46,
+    letterSpacing: -1.2,
+    fontVariant: ['tabular-nums'],
+  } as TextStyle,
   sectionTitle: {
     fontFamily: Fonts.bold,
     fontSize: 20,
@@ -198,6 +206,13 @@ export const Typography = {
     fontFamily: Fonts.bold,
     fontSize: 16,
     lineHeight: 20,
+    letterSpacing: 0.1,
+  } as TextStyle,
+  /** Compact (`size="md"`) button labels. */
+  buttonSm: {
+    fontFamily: Fonts.bold,
+    fontSize: 14,
+    lineHeight: 18,
     letterSpacing: 0.1,
   } as TextStyle,
   caption: {

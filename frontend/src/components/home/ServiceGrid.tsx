@@ -93,7 +93,8 @@ function Tile({ service, index }: { service: Service; index: number }) {
   );
 }
 
-function TileRows({ items, columns, offset }: { items: Service[]; columns: number; offset: number }) {
+/** Rows of compact tiles. Shared with the Services tab so both screens show the same boxes. */
+export function TileRows({ items, columns, offset }: { items: Service[]; columns: number; offset: number }) {
   const rows: Service[][] = [];
   for (let i = 0; i < items.length; i += columns) rows.push(items.slice(i, i + columns));
   return (
@@ -125,10 +126,7 @@ function SeeAll({ count }: { count: number }) {
       <View style={styles.seeAllIcon}>
         <LayoutGrid size={20} color={Palette.primaryBright} strokeWidth={2.2} />
       </View>
-      <View style={styles.seeAllText}>
-        <Text style={styles.seeAllTitle}>See all services</Text>
-        <Text style={[styles.seeAllSub, Typography.tabularNums]}>All {count} services, with prices</Text>
-      </View>
+      <Text style={styles.seeAllTitle}>See all services</Text>
       <ChevronRight size={20} color={Palette.primaryBright} strokeWidth={2.4} />
     </PressableScale>
   );
@@ -207,9 +205,7 @@ const styles = StyleSheet.create({
     borderColor: Palette.borderStrong,
   },
   seeAllIcon: { width: 40, height: 40, borderRadius: Radii.md, backgroundColor: Palette.primarySoft, alignItems: 'center', justifyContent: 'center' },
-  seeAllText: { flex: 1, gap: Space.xxs },
-  seeAllTitle: { ...Typography.cardTitle, color: Palette.primary },
-  seeAllSub: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textMuted },
+  seeAllTitle: { ...Typography.cardTitle, color: Palette.primary, flex: 1 },
   rows: { gap: Space.md },
   row: { flexDirection: 'row', gap: Space.md },
   cell: { flex: 1 },

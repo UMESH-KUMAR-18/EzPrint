@@ -18,9 +18,9 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { OtpInput } from '@/components/auth/OtpInput';
 import { PasswordMeter } from '@/components/auth/PasswordMeter';
 import { Button } from '@/components/ui/Button';
-import { ScreenHeader } from '@/components/ui/Common';
+import { ErrorNote, ScreenHeader } from '@/components/ui/Common';
 import { TextField } from '@/components/ui/TextField';
-import { Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Elevation, Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { haptic } from '@/lib/haptics';
@@ -323,19 +323,11 @@ export default function ChangePasswordScreen() {
   );
 }
 
-function ErrorNote({ message }: { message: string }) {
-  if (!message) return null;
-  return (
-    <Animated.View entering={FadeIn.duration(Motion.fastTransitionMs)} style={styles.errorBox} accessibilityRole="alert" accessibilityLiveRegion="polite">
-      <Text style={styles.errorText}>{message}</Text>
-    </Animated.View>
-  );
-}
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Palette.canvas },
   content: { padding: Layout.screenPadding, width: '100%', maxWidth: 520, alignSelf: 'center' },
-  body: { gap: Space.lg, backgroundColor: Palette.surface, borderRadius: Radii.lg, borderWidth: 1, borderColor: Palette.border, padding: Space.xl },
+  body: { gap: Space.lg, backgroundColor: Palette.surface, borderRadius: Radii.lg, padding: Space.xl, ...Elevation.card },
   note: { flexDirection: 'row', gap: Space.md, alignItems: 'flex-start', backgroundColor: Palette.primarySoft, borderRadius: Radii.md, padding: Space.md },
   noteIcon: { width: 32, height: 32, borderRadius: Radii.pill, backgroundColor: Palette.surface, alignItems: 'center', justifyContent: 'center' },
   noteText: { ...Typography.label, fontFamily: Fonts.medium, color: Palette.textSecondary, flex: 1 },
@@ -349,9 +341,7 @@ const styles = StyleSheet.create({
   textCenter: { textAlign: 'center' },
   codeHead: { alignItems: 'center', gap: Space.sm },
   mailBadge: { width: 60, height: 60, borderRadius: Radii.pill, backgroundColor: Palette.primarySoft, alignItems: 'center', justifyContent: 'center', marginBottom: Space.xs },
-  title: { ...Typography.heroTitle, fontSize: 22, color: Palette.textPrimary, textAlign: 'center' },
-  errorBox: { backgroundColor: Palette.errorSoft, paddingVertical: Space.sm + 2, paddingHorizontal: Space.md, borderRadius: Radii.sm },
-  errorText: { ...Typography.label, color: Palette.error },
+  title: { ...Typography.heroTitle, color: Palette.textPrimary, textAlign: 'center' },
   done: { alignItems: 'center', paddingVertical: Space.xxxl },
   doneBadge: { width: 84, height: 84, borderRadius: Radii.pill, backgroundColor: Palette.slaSuccess, alignItems: 'center', justifyContent: 'center', marginBottom: Space.sm },
   doneBtn: { alignSelf: 'stretch', marginTop: Space.md },

@@ -13,7 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Card, ScreenHeader } from '@/components/ui/Common';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Elevation, Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
 import { useToast } from '@/context/ToastContext';
 import { api, type AppConfig } from '@/services/api';
 
@@ -189,8 +189,7 @@ const styles = StyleSheet.create({
   faq: {
     backgroundColor: Palette.surface,
     borderRadius: Radii.lg,
-    borderWidth: 1,
-    borderColor: Palette.border,
+    ...Elevation.card,
     paddingHorizontal: Space.lg,
     paddingVertical: Space.md + 2,
     gap: Space.sm,

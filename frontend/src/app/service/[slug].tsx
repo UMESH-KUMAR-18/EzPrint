@@ -3,7 +3,6 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
-  AlertCircle,
   ArrowRight,
   Camera,
   CircleCheck,
@@ -35,7 +34,7 @@ import { AddressPickerSheet } from '@/components/delivery/AddressPickerSheet';
 import { DeliveryAlert } from '@/components/delivery/DeliveryBits';
 import { AnimatedPrice } from '@/components/ui/AnimatedPrice';
 import { Button } from '@/components/ui/Button';
-import { Card, ScreenHeader } from '@/components/ui/Common';
+import { Card, CardLabel, ErrorState, ScreenHeader, StickyBar } from '@/components/ui/Common';
 import { PillGroup } from '@/components/ui/PillGroup';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -266,14 +265,12 @@ export default function ServiceScreen() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScreenHeader title={service?.name ?? 'Loading…'} subtitle={service?.tagline} />
       {loadError ? (
-        <View style={styles.center}>
-          <AlertCircle size={32} color={Palette.error} />
-          <Text style={styles.errorTitle}>{loadError}</Text>
-          <Button label="Try again" variant="ghost" size="md" onPress={() => void load()} />
+        <View style={styles.content}>
+          <ErrorState text="We couldn’t load this service. Check your connection and try again." onRetry={() => void load()} />
         </View>
       ) : !service ? (
         <View style={styles.content}>
-          <Skeleton height={150} radius={Radii.xl} />
+          <Skeleton height={150} radius={Radii.lg} />
           <Skeleton height={60} radius={Radii.lg} />
           <Skeleton height={60} radius={Radii.lg} />
           <Skeleton height={60} radius={Radii.lg} />
@@ -362,12 +359,9 @@ export default function ServiceScreen() {
               </View>
             ) : (
               <Card style={styles.filesCard}>
-                <View style={styles.filesHead}>
-                  <Text style={styles.sectionLabel}>
-                    {service.upload_kind === 'pdf' ? 'YOUR DOCUMENTS' : service.upload_kind === 'any' ? 'YOUR FILES' : 'YOUR PHOTOS'} · {files.length}/{service.max_files}
-                  </Text>
-                  {totalPages > 0 ? <Text style={[styles.pagesChip, Typography.tabularNums]}>{totalPages} pages</Text> : null}
-                </View>
+                <CardLabel right={totalPages > 0 ? <Text style={[styles.pagesChip, Typography.tabularNums]}>{totalPages} {totalPages === 1 ? 'page' : 'pages'}</Text> : undefined}>
+                  {`${service.upload_kind === 'pdf' ? 'Your documents' : service.upload_kind === 'any' ? 'Your files' : 'Your photos'} · ${files.length} of ${service.max_files}`}
+                </CardLabel>
                 {service.upload_kind !== 'image' ? (
                   files.map((f) => (
                     <Animated.View key={f.key} entering={FadeInDown.springify()} exiting={FadeOut} layout={LinearTransition.springify()} style={styles.fileRow}>
@@ -399,11 +393,11 @@ export default function ServiceScreen() {
                       ) : f.status === 'done' ? (
                         <Animated.View entering={FadeIn}><CircleCheck size={20} color={Palette.slaSuccess} /></Animated.View>
                       ) : (
-                        <PressableScale accessibilityLabel={`Retry ${f.name}`} onPress={() => retry(f)} style={styles.iconBtn}>
+                        <PressableScale accessibilityLabel={`Retry ${f.name}`} onPress={() => retry(f)} style={styles.iconBtn} hitSlop={Space.xs + 1}>
                           <RotateCw size={16} color={Palette.primary} />
                         </PressableScale>
                       )}
-                      <PressableScale accessibilityLabel={`Remove ${f.name}`} onPress={() => setFiles((l) => l.filter((x) => x.key !== f.key))} style={styles.iconBtn}>
+                      <PressableScale accessibilityLabel={`Remove ${f.name}`} onPress={() => setFiles((l) => l.filter((x) => x.key !== f.key))} style={styles.iconBtn} hitSlop={Space.xs + 1}>
                         <X size={16} color={Palette.textMuted} />
                       </PressableScale>
                     </Animated.View>
@@ -418,13 +412,13 @@ export default function ServiceScreen() {
                             {f.status === 'uploading' ? (
                               <Text style={[styles.thumbPct, Typography.tabularNums]}>{Math.round(f.progress * 100)}%</Text>
                             ) : (
-                              <PressableScale onPress={() => retry(f)} accessibilityLabel="Retry upload">
+                              <PressableScale onPress={() => retry(f)} accessibilityLabel="Retry upload" hitSlop={Space.md}>
                                 <RotateCw size={20} color={Palette.error} />
                               </PressableScale>
                             )}
                           </View>
                         ) : null}
-                        <PressableScale accessibilityLabel="Remove photo" onPress={() => setFiles((l) => l.filter((x) => x.key !== f.key))} style={styles.thumbRemove}>
+                        <PressableScale accessibilityLabel="Remove photo" onPress={() => setFiles((l) => l.filter((x) => x.key !== f.key))} style={styles.thumbRemove} hitSlop={Space.md}>
                           <X size={12} color={Palette.textInverse} strokeWidth={3} />
                         </PressableScale>
                       </Animated.View>
@@ -525,7 +519,7 @@ export default function ServiceScreen() {
             <Animated.View entering={FadeIn} style={styles.freeHint}>
               <Truck size={16} color={Palette.primary} />
               <Text style={styles.freeHintText}>
-                Add <Text style={[styles.strong, Typography.tabularNums]}>{rupees(quote.free_delivery_above - quote.subtotal)}</Text> more for FREE delivery
+                Add <Text style={[styles.strong, Typography.tabularNums]}>{rupees(quote.free_delivery_above - quote.subtotal)}</Text> more for free delivery
               </Text>
             </Animated.View>
           ) : null}
@@ -534,7 +528,7 @@ export default function ServiceScreen() {
 
       {/* ------------- sticky price bar ------------- */}
       {service ? (
-        <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, Space.md) }]}>
+        <StickyBar>
           <View style={styles.barPrice}>
             {quote ? (
               <>
@@ -566,7 +560,7 @@ export default function ServiceScreen() {
             trailing={!uploading && !blocked ? <ArrowRight size={18} color={Palette.ctaText} strokeWidth={2.6} /> : undefined}
             style={styles.barBtn}
           />
-        </View>
+        </StickyBar>
       ) : null}
       <AddressPickerSheet visible={addressSheet} onClose={() => setAddressSheet(false)} />
     </SafeAreaView>
@@ -588,34 +582,30 @@ const styles = StyleSheet.create({
   againText: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textSecondary, marginTop: Space.xxs },
   safe: { flex: 1, backgroundColor: Palette.canvas },
   flex: { flex: 1 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Space.md, padding: Space.xxl },
-  errorTitle: { ...Typography.cardTitle, color: Palette.textPrimary, textAlign: 'center' },
   content: { padding: Layout.screenPadding, gap: Space.md },
-  drop: { borderRadius: Radii.xl, padding: Space.xxl, alignItems: 'center', gap: Space.sm, borderWidth: 1.5, borderStyle: 'dashed', borderColor: Palette.borderStrong },
+  drop: { borderRadius: Radii.lg, padding: Space.xxl, alignItems: 'center', gap: Space.sm, borderWidth: 1.5, borderStyle: 'dashed', borderColor: Palette.borderStrong },
   dropMain: { alignSelf: 'stretch', alignItems: 'center', gap: Space.sm },
   dropIcon: { width: 72, height: 72, borderRadius: Radii.xl, backgroundColor: Palette.surface, alignItems: 'center', justifyContent: 'center', marginBottom: Space.xs },
   dropTitle: { ...Typography.sectionTitle },
   dropText: { ...Typography.caption, color: Palette.textSecondary, textAlign: 'center', fontFamily: Fonts.medium },
   dropCta: { flexDirection: 'row', alignItems: 'center', gap: Space.sm, backgroundColor: Palette.cta, paddingHorizontal: Space.xl, minHeight: Layout.minTouchTarget, borderRadius: Radii.md, marginTop: Space.sm, ...Elevation.ctaGlow },
-  dropCtaText: { ...Typography.body, fontFamily: Fonts.extrabold, color: Palette.ctaText },
+  dropCtaText: { ...Typography.button, color: Palette.ctaText },
   cameraLink: { flexDirection: 'row', alignItems: 'center', gap: Space.xs, minHeight: Layout.minTouchTarget },
   dropLinks: { flexDirection: 'row', gap: Space.xl, justifyContent: 'center' },
   cameraText: { ...Typography.caption, fontFamily: Fonts.bold },
-  pickupCard: { flexDirection: 'row', gap: Space.md, padding: Space.xl, borderRadius: Radii.xl, alignItems: 'center' },
+  pickupCard: { flexDirection: 'row', gap: Space.md, padding: Space.xl, borderRadius: Radii.lg, alignItems: 'center' },
   pickupIcon: { width: 56, height: 56, borderRadius: Radii.lg, backgroundColor: Palette.surface, alignItems: 'center', justifyContent: 'center' },
-  pickupTitle: { ...Typography.cardTitle, fontSize: 16 },
+  pickupTitle: { ...Typography.cardTitle },
   pickupText: { ...Typography.caption, color: Palette.textSecondary, fontFamily: Fonts.medium, marginTop: Space.xxs },
   filesCard: { gap: Space.md },
-  filesHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  sectionLabel: { ...Typography.micro, color: Palette.textMuted, letterSpacing: 0.8 },
-  pagesChip: { ...Typography.micro, color: Palette.primary, backgroundColor: Palette.primarySoft, paddingHorizontal: Space.sm, paddingVertical: Space.xxs, borderRadius: Radii.pill, overflow: 'hidden' },
+  pagesChip: { ...Typography.caption, color: Palette.primary, backgroundColor: Palette.primarySoft, paddingHorizontal: Space.sm, paddingVertical: Space.xxs, borderRadius: Radii.pill, overflow: 'hidden' },
   fileRow: { flexDirection: 'row', alignItems: 'center', gap: Space.md },
   fileIcon: { width: 42, height: 42, borderRadius: Radii.sm, backgroundColor: Palette.primarySoft, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   fileThumb: { width: '100%', height: '100%' },
   fileName: { ...Typography.body, fontFamily: Fonts.bold, color: Palette.textPrimary },
   fileMeta: { ...Typography.caption, color: Palette.textMuted, fontFamily: Fonts.medium, marginTop: Space.xxs },
   fileError: { ...Typography.caption, color: Palette.error, marginTop: Space.xxs },
-  pct: { ...Typography.micro, color: Palette.primaryBright, minWidth: 34, textAlign: 'right' },
+  pct: { ...Typography.caption, color: Palette.primaryBright, minWidth: 38, textAlign: 'right' },
   iconBtn: { width: 34, height: 34, borderRadius: Radii.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: Palette.canvas },
   progressTrack: { height: 5, borderRadius: Radii.pill, backgroundColor: Palette.surfaceSubtle, marginTop: Space.xs + 2, overflow: 'hidden' },
   progressFill: { height: 5, borderRadius: Radii.pill, backgroundColor: Palette.primaryBright },
@@ -643,22 +633,8 @@ const styles = StyleSheet.create({
   freeHint: { flexDirection: 'row', alignItems: 'center', gap: Space.sm, backgroundColor: Palette.primarySoft, padding: Space.md, borderRadius: Radii.md },
   freeHintText: { ...Typography.caption, color: Palette.primary, fontFamily: Fonts.semibold, flex: 1 },
   strong: { fontFamily: Fonts.extrabold },
-  bar: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    minHeight: Layout.stickyCheckoutBarHeight,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Space.md,
-    paddingHorizontal: Layout.screenPadding,
-    paddingTop: Space.md,
-    backgroundColor: Palette.surface,
-    ...Elevation.stickyBar,
-  },
   barPrice: { flex: 1 },
-  barTotal: { color: Palette.textPrimary, fontSize: 22 },
+  barTotal: { color: Palette.textPrimary },
   barSummary: { ...Typography.caption, color: Palette.textMuted, fontFamily: Fonts.medium },
   barEmpty: { ...Typography.cardTitle, color: Palette.textPrimary },
   barBtn: { minWidth: 150 },

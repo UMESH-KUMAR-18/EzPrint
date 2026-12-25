@@ -1,4 +1,3 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { BadgeIndianRupee, ChevronRight, Heart, ShieldCheck, Zap, type LucideIcon } from 'lucide-react-native';
 import { Fragment } from 'react';
@@ -39,12 +38,10 @@ export function TrustStrip({ services }: { services: Service[] }) {
     <View style={styles.strip} accessibilityRole="summary">
       {items.map(({ icon: Icon, title, text }, i) => (
         <Fragment key={title}>
-          {i > 0 ? <LinearGradient colors={[Palette.surface, Palette.border, Palette.surface]} style={styles.divider} /> : null}
+          {i > 0 ? <View style={styles.divider} /> : null}
           <Animated.View entering={FadeInDown.delay(i * Motion.staggerMs).springify()} style={styles.item}>
-            <View style={styles.halo}>
-              <LinearGradient colors={[Palette.primaryBright, Palette.primary]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.badge}>
-                <Icon size={20} color={Palette.textInverse} strokeWidth={2.4} />
-              </LinearGradient>
+            <View style={styles.badge}>
+              <Icon size={20} color={Palette.primaryBright} strokeWidth={2.2} />
             </View>
             <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
               {title}
@@ -93,18 +90,17 @@ const styles = StyleSheet.create({
     paddingVertical: Space.xxl,
     paddingHorizontal: Space.xs,
   },
-  divider: { width: 1, alignSelf: 'stretch' },
+  divider: { width: 1, alignSelf: 'stretch', marginVertical: Space.sm, backgroundColor: Palette.border },
   item: { flex: 1, alignItems: 'center', paddingHorizontal: Space.xs, gap: Space.xs },
-  halo: {
-    width: 56,
-    height: 56,
+  badge: {
+    width: 44,
+    height: 44,
     borderRadius: Radii.pill,
     backgroundColor: Palette.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: Space.xs,
   },
-  badge: { width: 38, height: 38, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center' },
   title: { ...Typography.cardTitle, color: Palette.textPrimary, textAlign: 'center' },
   text: { ...Typography.caption, fontFamily: Fonts.regular, color: Palette.textMuted, textAlign: 'center' },
 

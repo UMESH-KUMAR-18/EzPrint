@@ -79,5 +79,5 @@ const styles = StyleSheet.create({
   md: { minHeight: Layout.minTouchTarget, borderRadius: Radii.sm, paddingHorizontal: Space.lg },
   disabled: { opacity: 0.5 },
   label: { ...Typography.button },
-  labelMd: { fontSize: 14 },
+  labelMd: { ...Typography.buttonSm },
 });

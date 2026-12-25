@@ -5,12 +5,11 @@ import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { OrderCard } from '@/components/order/OrderBits';
-import { EmptyState } from '@/components/ui/Common';
+import { EmptyState, ErrorState } from '@/components/ui/Common';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { Layout, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Elevation, Layout, Palette, Radii, Space, Typography } from '@/constants/designTokens';
 import { useAuth } from '@/context/AuthContext';
-import { useToast } from '@/context/ToastContext';
 import { isActiveOrder } from '@/lib/format';
 import { api, type Order } from '@/services/api';
 
@@ -31,8 +30,9 @@ function matches(order: Order, filter: Filter): boolean {
 
 export default function HistoryScreen() {
   const { status } = useAuth();
-  const toast = useToast();
   const [orders, setOrders] = useState<Order[] | null>(null);
+  // Only shown when there's nothing to list; a failed refresh keeps the orders already on screen.
+  const [loadFailed, setLoadFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
 
@@ -40,11 +40,11 @@ export default function HistoryScreen() {
     if (status !== 'authed') return;
     try {
       setOrders(await api.orders());
-    } catch (e) {
-      toast.show(e instanceof Error ? e.message : 'Could not load orders', 'error');
-      setOrders((current) => current ?? []);
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
     }
-  }, [status, toast]);
+  }, [status]);
 
   useFocusEffect(
     useCallback(() => {
@@ -75,11 +75,19 @@ export default function HistoryScreen() {
         />
       ) : (
         <>
-          <View style={styles.filters}>
+          <View style={styles.filters} accessibilityRole="tablist">
             {FILTERS.map((f) => {
               const active = filter === f.key;
               return (
-                <PressableScale key={f.key} accessibilityRole="tab" accessibilityState={{ selected: active }} onPress={() => setFilter(f.key)} style={[styles.chip, active && styles.chipActive]}>
+                <PressableScale
+                  key={f.key}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                  accessibilityLabel={orders ? `${f.label}, ${counts[f.key]} orders` : f.label}
+                  hapticKind={active ? 'none' : 'pill'}
+                  hitSlop={Space.xxs}
+                  onPress={() => setFilter(f.key)}
+                  style={[styles.chip, active && styles.chipActive]}>
                   <Text style={[styles.chipText, active && styles.chipTextActive]}>{f.label}</Text>
                   {orders && counts[f.key] ? (
                     <Text style={[styles.chipCount, active && styles.chipTextActive, Typography.tabularNums]}>{counts[f.key]}</Text>
@@ -88,7 +96,11 @@ export default function HistoryScreen() {
               );
             })}
           </View>
-          {orders === null ? (
+          {orders === null && loadFailed ? (
+            <View style={styles.list}>
+              <ErrorState text="We couldn’t load your orders. Check your connection and try again." onRetry={() => void load()} />
+            </View>
+          ) : orders === null ? (
             <View style={styles.list}>
               {[0, 1, 2, 3].map((i) => (
                 <View key={i} style={styles.skeletonCard}>
@@ -153,7 +165,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Space.xs,
     paddingHorizontal: Space.md,
-    minHeight: 36,
+    minHeight: Layout.minTouchTarget - Space.xs,
     borderRadius: Radii.pill,
     backgroundColor: Palette.surface,
     borderWidth: 1,
@@ -162,8 +174,8 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: Palette.primary, borderColor: Palette.primary },
   chipText: { ...Typography.caption, color: Palette.textSecondary },
   chipTextActive: { color: Palette.textInverse },
-  chipCount: { ...Typography.micro, color: Palette.textMuted },
+  chipCount: { ...Typography.caption, color: Palette.textMuted },
   list: { paddingHorizontal: Layout.screenPadding, paddingBottom: Layout.tabBarHeight + Space.section + Space.xl, gap: Space.md, flexGrow: 1 },
-  skeletonCard: { backgroundColor: Palette.surface, borderRadius: Radii.lg, borderWidth: 1, borderColor: Palette.border, padding: Space.lg, gap: Space.md },
+  skeletonCard: { backgroundColor: Palette.surface, borderRadius: Radii.lg, padding: Space.lg, gap: Space.md, ...Elevation.card },
   skeletonRow: { flexDirection: 'row', gap: Space.md, alignItems: 'center' },
 });

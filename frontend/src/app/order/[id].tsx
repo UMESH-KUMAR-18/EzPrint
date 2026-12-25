@@ -1,22 +1,24 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { CircleHelp, Clock, FileText, Image as ImageIcon, MapPin, RotateCcw, ShieldCheck, XCircle } from 'lucide-react-native';
+import { CircleHelp, Clock, FileText, Image as ImageIcon, MapPin, RotateCcw, SearchX, ShieldCheck, XCircle } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BillSummary } from '@/components/order/BillSummary';
 import { OrderProgress, SlaCountdown } from '@/components/order/OrderBits';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
-import { Card, ScreenHeader, StatusBadge } from '@/components/ui/Common';
+import { Card, CardLabel, ChipList, ErrorState, ScreenHeader, StatusBadge, StickyBar } from '@/components/ui/Common';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { Elevation, Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
 import { visualFor } from '@/constants/services';
 import { useToast } from '@/context/ToastContext';
 import { ORDER_STATUS, formatDateTime, isActiveOrder, rupees, type OrderStatus } from '@/lib/format';
 import { printAgain } from '@/lib/printAgain';
 import { api, type Order } from '@/services/api';
+import { ApiError } from '@/services/auth';
 
 export default function OrderDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -27,14 +29,17 @@ export default function OrderDetailScreen() {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reordering, setReordering] = useState(false);
+  // Only shown when there's no order on screen yet; a failed refresh keeps the last good copy.
+  const [loadError, setLoadError] = useState<'missing' | 'offline' | null>(null);
 
   const load = useCallback(async () => {
     try {
       setOrder(await api.order(Number(id)));
+      setLoadError(null);
     } catch (e) {
-      toast.show(e instanceof Error ? e.message : 'Could not load order', 'error');
+      setLoadError(e instanceof ApiError && e.status === 404 ? 'missing' : 'offline');
     }
-  }, [id, toast]);
+  }, [id]);
 
   useFocusEffect(
     useCallback(() => {
@@ -42,12 +47,27 @@ export default function OrderDetailScreen() {
     }, [load])
   );
 
+  if (!order && loadError) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <ScreenHeader title="Order" onBack={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/history'))} />
+        <View style={styles.content}>
+          {loadError === 'missing' ? (
+            <ErrorState icon={SearchX} title="We couldn’t find this order" text="It may belong to another account. Your orders are all listed in the Orders tab." onRetry={() => router.replace('/(tabs)/history')} retryLabel="Go to my orders" />
+          ) : (
+            <ErrorState text="We couldn’t load this order. Check your connection and try again." onRetry={() => void load()} />
+          )}
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   if (!order) {
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
         <ScreenHeader title="Order" />
         <View style={styles.content}>
-          <Skeleton height={170} radius={Radii.xl} />
+          <Skeleton height={170} radius={Radii.lg} />
           <Skeleton height={120} radius={Radii.lg} />
           <Skeleton height={160} radius={Radii.lg} />
         </View>
@@ -95,12 +115,12 @@ export default function OrderDetailScreen() {
         {order.files.length ? (
           <Animated.View entering={FadeInDown.delay(Motion.staggerMs).springify()}>
             <Card style={styles.gap}>
-              <Text style={styles.label}>FILES</Text>
+              <CardLabel>{order.files.length === 1 ? 'File' : 'Files'}</CardLabel>
               {order.files.map((f) => (
                 <View key={f.upload_id} style={styles.fileRow}>
                   {f.content_type.startsWith('image') ? <ImageIcon size={16} color={Palette.textMuted} /> : <FileText size={16} color={Palette.textMuted} />}
                   <Text style={styles.fileName} numberOfLines={1}>{f.name}</Text>
-                  {f.page_count ? <Text style={[styles.meta, Typography.tabularNums]}>{f.page_count} pp</Text> : null}
+                  {f.page_count ? <Text style={[styles.meta, Typography.tabularNums]}>{f.page_count} {f.page_count === 1 ? 'page' : 'pages'}</Text> : null}
                 </View>
               ))}
               {order.status === 'delivered' ? (
@@ -109,15 +129,15 @@ export default function OrderDetailScreen() {
                   <Text style={styles.deletedText}>Deleted after delivery to keep them private</Text>
                 </View>
               ) : null}
-              <View style={styles.chips}>
-                {order.preference_labels
-                  ? order.preference_labels.map((label, i) => (
-                      <Text key={`${i}-${label}`} style={styles.chip}>{label}</Text>
-                    ))
-                  : Object.entries(order.preferences).map(([k, val]) => (
-                      <Text key={k} style={[styles.chip, styles.chipRaw]}>{k.replace(/_/g, ' ')}: {String(val)}</Text>
-                    ))}
-              </View>
+              <ChipList
+                labels={
+                  order.preference_labels ??
+                  Object.entries(order.preferences).map(([k, val]) => {
+                    const name = k.replace(/_/g, ' ');
+                    return `${name.charAt(0).toUpperCase()}${name.slice(1)}: ${String(val)}`;
+                  })
+                }
+              />
               {order.notes ? <Text style={styles.notes}>“{order.notes}”</Text> : null}
             </Card>
           </Animated.View>
@@ -125,7 +145,7 @@ export default function OrderDetailScreen() {
 
         <Animated.View entering={FadeInDown.delay(Motion.staggerMs * 2).springify()}>
           <Card style={styles.gap}>
-            <Text style={styles.label}>DELIVERING TO</Text>
+            <CardLabel>Delivering to</CardLabel>
             <View style={styles.addrRow}>
               <MapPin size={18} color={Palette.primaryBright} />
               <View style={styles.flex}>
@@ -138,30 +158,17 @@ export default function OrderDetailScreen() {
         </Animated.View>
 
         <Animated.View entering={FadeInDown.delay(Motion.staggerMs * 3).springify()}>
-          <Card style={styles.gap}>
-            <Text style={styles.label}>BILL</Text>
-            {order.quote.lines.map((l, i) => (
-              <View key={i} style={styles.rowBetween}>
-                <Text style={styles.billLabel}>{l.label}</Text>
-                <Text style={[styles.billValue, Typography.tabularNums]}>{l.amount < 0 ? `−${rupees(-l.amount)}` : rupees(l.amount)}</Text>
-              </View>
-            ))}
-            <View style={styles.rowBetween}>
-              <Text style={styles.billLabel}>{order.quote.delivery_label}</Text>
-              <Text style={[styles.billValue, Typography.tabularNums]}>{order.quote.delivery_fee ? rupees(order.quote.delivery_fee) : 'FREE'}</Text>
-            </View>
-            <View style={styles.divider} />
-            <View style={styles.rowBetween}>
-              <Text style={styles.total}>{order.payment_status === 'paid' ? 'Paid' : 'Total'}</Text>
-              <Text style={[styles.totalValue, Typography.tabularNums]}>{rupees(order.total_paise)}</Text>
-            </View>
-            {order.payment_ref ? <Text style={styles.meta}>UPI ref: {order.payment_ref}</Text> : null}
-          </Card>
+          <BillSummary
+            quote={order.quote}
+            total={order.total_paise}
+            totalLabel={order.payment_status === 'paid' ? 'Paid' : 'Total'}
+            footnote={order.payment_ref ? `UPI reference ${order.payment_ref}` : null}
+          />
         </Animated.View>
 
         <Animated.View entering={FadeInDown.delay(Motion.staggerMs * 4).springify()}>
           <Card style={styles.gap}>
-            <Text style={styles.label}>TIMELINE</Text>
+            <CardLabel>Timeline</CardLabel>
             {[...order.status_history].reverse().map((h, i) => (
               <View key={`${h.status}-${h.at}`} style={styles.tl}>
                 <View style={[styles.tlDot, i === 0 && styles.tlDotActive]} />
@@ -217,13 +224,13 @@ export default function OrderDetailScreen() {
       </ScrollView>
 
       {unpaid ? (
-        <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, Space.md) }]}>
+        <StickyBar>
           <View style={styles.flex}>
             <Text style={[styles.barTotal, Typography.tabularNums]}>{rupees(order.total_paise)}</Text>
-            <Text style={styles.meta}>Payment pending</Text>
+            <Text style={styles.meta}>{order.payment_status === 'failed' ? 'Last payment didn’t go through' : 'Payment pending'}</Text>
           </View>
           <Button label="Pay via UPI" onPress={() => router.push({ pathname: '/payment/[id]', params: { id: String(order.id) } })} style={styles.barBtn} />
-        </View>
+        </StickyBar>
       ) : null}
 
       <BottomSheet visible={cancelOpen} onClose={() => setCancelOpen(false)} title="Cancel this order?" subtitle="You haven’t been charged. You can always order again." scrollable={false}>
@@ -266,23 +273,13 @@ const styles = StyleSheet.create({
   verifying: { flexDirection: 'row', gap: Space.sm, padding: Space.md, borderRadius: Radii.md, backgroundColor: Palette.printingSoft, alignItems: 'flex-start' },
   verifyingText: { ...Typography.caption, color: Palette.textSecondary, flex: 1, fontFamily: Fonts.medium },
   delivered: { ...Typography.body, color: Palette.slaSuccess, fontFamily: Fonts.bold },
-  label: { ...Typography.micro, color: Palette.textMuted, letterSpacing: 0.8 },
   fileRow: { flexDirection: 'row', alignItems: 'center', gap: Space.sm },
   fileName: { ...Typography.body, color: Palette.textSecondary, flex: 1 },
   meta: { ...Typography.caption, color: Palette.textMuted, fontFamily: Fonts.medium },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Space.xs },
-  chip: { ...Typography.caption, color: Palette.primary, backgroundColor: Palette.primarySoft, paddingHorizontal: Space.sm, paddingVertical: Space.xs, borderRadius: Radii.pill, overflow: 'hidden' },
-  chipRaw: { textTransform: 'capitalize' },
   notes: { ...Typography.caption, color: Palette.textSecondary, fontStyle: 'italic' },
   addrRow: { flexDirection: 'row', gap: Space.md, alignItems: 'flex-start' },
   addrTitle: { ...Typography.cardTitle, color: Palette.textPrimary },
   addrText: { ...Typography.caption, color: Palette.textSecondary, fontFamily: Fonts.medium, marginTop: Space.xxs },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', gap: Space.md },
-  billLabel: { ...Typography.body, color: Palette.textSecondary, flex: 1 },
-  billValue: { ...Typography.body, color: Palette.textPrimary, fontFamily: Fonts.bold },
-  divider: { height: 1, backgroundColor: Palette.border },
-  total: { ...Typography.cardTitle, color: Palette.textPrimary },
-  totalValue: { ...Typography.price, color: Palette.textPrimary },
   tl: { flexDirection: 'row', gap: Space.md, alignItems: 'flex-start' },
   tlDot: { width: 12, height: 12, borderRadius: Radii.pill, backgroundColor: Palette.border, marginTop: Space.xs },
   tlDotActive: { backgroundColor: Palette.primaryBright },
@@ -293,7 +290,6 @@ const styles = StyleSheet.create({
   reorderNote: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textMuted, textAlign: 'center', marginTop: Space.sm },
   help: { flexDirection: 'row', alignItems: 'center', gap: Space.xs, minHeight: Layout.minTouchTarget, paddingHorizontal: Space.md },
   helpText: { ...Typography.body, fontFamily: Fonts.bold, color: Palette.primary },
-  bar: { position: 'absolute', left: 0, right: 0, bottom: 0, minHeight: Layout.stickyCheckoutBarHeight, flexDirection: 'row', alignItems: 'center', gap: Space.md, paddingHorizontal: Layout.screenPadding, paddingTop: Space.md, backgroundColor: Palette.surface, ...Elevation.stickyBar },
   barTotal: { ...Typography.price, color: Palette.textPrimary },
   barBtn: { minWidth: 170 },
   confirmRow: { flexDirection: 'row', gap: Space.md },

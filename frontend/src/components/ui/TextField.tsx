@@ -96,7 +96,6 @@ const styles = StyleSheet.create({
   },
   input: {
     ...Typography.body,
-    fontSize: 15,
     flex: 1,
     minHeight: Layout.minTouchTarget,
     color: Palette.textPrimary,

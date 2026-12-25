@@ -72,7 +72,11 @@ class Settings(BaseSettings):
     CLOUD_STORAGE_REGION: str = "auto"
     CLOUD_STORAGE_ACCESS_KEY: str = ""
     CLOUD_STORAGE_SECRET_KEY: str = ""
+    # Public base URL of CLOUD_STORAGE_PUBLIC_BUCKET (e.g. https://pub-xxxx.r2.dev or a custom domain).
     CLOUD_STORAGE_PUBLIC_URL: str = ""
+    # Banner images go here. R2 public access is bucket-wide, so customer files must never share it.
+    # Empty = banners stay in CLOUD_STORAGE_BUCKET (only safe when that bucket is not public).
+    CLOUD_STORAGE_PUBLIC_BUCKET: str = ""
     MAX_UPLOAD_MB: int = Field(default=50, ge=1)
 
     # UPI payments

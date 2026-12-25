@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, TextInput, View, type TextInputInstance } from 'react-native';
 import Animated, { ZoomIn, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 
-import { Fonts, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Palette, Radii, Space, Typography } from '@/constants/designTokens';
 
 /** Six boxes over one hidden input: paste, SMS/email autofill and the number pad all just work. */
 export function OtpInput({ value, onChange, error }: { value: string; onChange: (v: string) => void; error: boolean }) {
@@ -74,7 +74,7 @@ const styles = StyleSheet.create({
   otpBoxActive: { borderColor: Palette.primaryBright, backgroundColor: Palette.surface, borderWidth: 2 },
   otpBoxFilled: { backgroundColor: Palette.primarySoft, borderColor: Palette.borderStrong },
   otpBoxError: { borderColor: Palette.error, backgroundColor: Palette.errorSoft },
-  otpChar: { fontFamily: Fonts.extrabold, fontSize: 24, color: Palette.textPrimary },
+  otpChar: { ...Typography.heroTitle, letterSpacing: 0, color: Palette.textPrimary },
   caret: { width: 2, height: 24, borderRadius: 1, backgroundColor: Palette.primaryBright },
   hiddenInput: { position: 'absolute', width: 1, height: 1, opacity: 0 },
 });
