@@ -79,7 +79,14 @@ class Settings(BaseSettings):
     CLOUD_STORAGE_PUBLIC_BUCKET: str = ""
     MAX_UPLOAD_MB: int = Field(default=50, ge=1)
 
-    # UPI payments
+    # Cashfree Payment Gateway (see PAYMENT_INTEGRATION.md). Blank = off, and direct UPI is used.
+    CASHFREE_ENV: str = ""  # SANDBOX or PRODUCTION
+    CASHFREE_CLIENT_ID: str = ""
+    CASHFREE_CLIENT_SECRET: str = ""
+    CASHFREE_API_VERSION: str = "2026-01-01"
+    CASHFREE_WEBHOOK_SECRET: str = ""  # optional extra key; webhooks are signed with the client secret
+
+    # Direct UPI, checked by hand. Only used while Cashfree is not configured.
     MERCHANT_UPI_ID: str = ""
     MERCHANT_NAME: str = "EzPrint"
 

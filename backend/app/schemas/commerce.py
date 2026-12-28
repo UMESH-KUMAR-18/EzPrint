@@ -180,6 +180,8 @@ class PaymentConfirmRequest(BaseModel):
 
 
 class PaymentInfo(BaseModel):
+    provider: Literal["cashfree", "upi"]
+    environment: str | None = None  # Cashfree only: SANDBOX or PRODUCTION
     upi_url: str | None
     payee_vpa: str | None
     payee_name: str
@@ -210,3 +212,17 @@ class OrderOut(BaseModel):
     created_at: datetime
     payment: PaymentInfo | None = None
     preference_labels: list[str] = Field(default_factory=list)
+
+
+class CheckoutOut(BaseModel):
+    """What the app needs to open the Cashfree checkout. Contains no credentials."""
+
+    environment: str
+    session_id: str
+    gateway_order_id: str
+
+
+class PaymentStateOut(BaseModel):
+    order: OrderOut
+    attempt_status: str | None
+    checkout: CheckoutOut | None = None

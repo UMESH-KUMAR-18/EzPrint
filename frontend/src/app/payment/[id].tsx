@@ -27,8 +27,9 @@ import { TextField } from '@/components/ui/TextField';
 import { Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
 import { useToast } from '@/context/ToastContext';
 import { deliveryPromise, rupees } from '@/lib/format';
+import { isCheckoutAvailable, openCheckout, type CheckoutMode } from '@/lib/cashfree';
 import { haptic } from '@/lib/haptics';
-import { api, type Order } from '@/services/api';
+import { api, type Order, type PaymentState } from '@/services/api';
 
 const UPI_APPS = [
   { key: 'gpay', name: 'Google Pay', initial: 'G', scheme: Platform.OS === 'ios' ? 'gpay://upi/pay' : 'tez://upi/pay' },
@@ -36,6 +37,10 @@ const UPI_APPS = [
   { key: 'paytm', name: 'Paytm', initial: 'P', scheme: 'paytmmp://pay' },
   { key: 'any', name: 'Any UPI app', initial: '', scheme: 'upi://pay' },
 ] as const;
+
+/** After the checkout closes, UPI can take a few seconds to settle. */
+const VERIFY_TRIES = 5;
+const VERIFY_GAP_MS = 2000;
 
 type Phase = 'choose' | 'verifying' | 'paid';
 
@@ -57,12 +62,22 @@ export default function PaymentScreen() {
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
   const launched = useRef(false);
+  // Cashfree checkout
+  const [paying, setPaying] = useState<'opening' | 'open' | 'confirming' | null>(null);
+  const [cancelled, setCancelled] = useState(false);
+  const checkoutOpen = useRef(false);
+  const stopListening = useRef<(() => void) | null>(null);
+  const mounted = useRef(true);
 
   const load = useCallback(
     () =>
       api
         .order(Number(id))
-        .then((o) => {
+        .then(async (o) => {
+          // Reopened after leaving mid-payment: trust the server's check, not the saved status.
+          if (o.payment?.provider === 'cashfree' && o.payment.configured) {
+            o = await api.verifyPayment(o.id).then((s) => s.order, () => o);
+          }
           setOrder(o);
           setLoadFailed(false);
           setPhase(phaseOf(o));
@@ -78,6 +93,72 @@ export default function PaymentScreen() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const applyState = useCallback((state: PaymentState) => {
+    setOrder(state.order);
+    setPhase(phaseOf(state.order));
+    setCancelled(state.attempt_status === 'USER_CANCELLED');
+  }, []);
+
+  /** The checkout closed. Ask the server until the payment has a clear answer. */
+  const confirmWithServer = useCallback(async () => {
+    if (!checkoutOpen.current) return;
+    checkoutOpen.current = false;
+    stopListening.current?.();
+    stopListening.current = null;
+    setPaying('confirming');
+    let last: PaymentState | null = null;
+    for (let i = 0; i < VERIFY_TRIES && mounted.current; i++) {
+      if (i > 0) await new Promise((resolve) => setTimeout(resolve, VERIFY_GAP_MS));
+      last = (await api.verifyPayment(Number(id)).catch(() => null)) ?? last;
+      if (last && last.attempt_status !== 'INITIATED' && last.attempt_status !== 'PENDING') break;
+    }
+    if (!mounted.current) return;
+    setPaying(null);
+    if (!last) {
+      toast.show('We couldn’t check your payment. If money left your account, don’t pay again. Reopen this order in a moment.', 'error');
+      return;
+    }
+    applyState(last);
+    if (last.order.payment_status === 'paid') haptic.success();
+    else if (last.attempt_status === 'FAILED') haptic.error();
+  }, [applyState, id, toast]);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      stopListening.current?.();
+    };
+  }, []);
+
+  async function payOnline(mode: CheckoutMode) {
+    // "open" may be stale if the SDK closed without telling us; the server prevents double payment.
+    if (!order || paying === 'opening' || paying === 'confirming') return;
+    stopListening.current?.();
+    haptic.cta();
+    setCancelled(false);
+    setPaying('opening');
+    try {
+      const state = await api.startPayment(order.id);
+      if (!mounted.current) return;
+      if (!state.checkout) {
+        // Already paid, or an earlier payment is still processing.
+        applyState(state);
+        setPaying(null);
+        return;
+      }
+      setOrder(state.order);
+      checkoutOpen.current = true;
+      stopListening.current = openCheckout(state.checkout, mode, () => void confirmWithServer());
+      setPaying('open');
+    } catch (e) {
+      checkoutOpen.current = false;
+      if (!mounted.current) return;
+      setPaying(null);
+      toast.show(e instanceof Error ? e.message : 'Could not open the payment', 'error');
+    }
+  }
 
   // When the customer returns from their UPI app, ask how it went.
   useEffect(() => {
@@ -126,7 +207,7 @@ export default function PaymentScreen() {
 
   async function checkAgain() {
     setChecking(true);
-    const fresh = await load();
+    const fresh = await load(); // for Cashfree this also re-checks with the gateway
     setChecking(false);
     if (!fresh) toast.show('Couldn’t check right now. Try again in a moment.', 'error');
     else if (fresh.payment_status === 'paid') haptic.success();
@@ -225,6 +306,8 @@ export default function PaymentScreen() {
   }
 
   const payment = order.payment;
+  const online = payment?.provider === 'cashfree';
+  const canPayOnline = online && payment.configured && isCheckoutAvailable();
   const canPay = Boolean(payment?.upi_url) && Platform.OS !== 'web';
 
   return (
@@ -263,9 +346,40 @@ export default function PaymentScreen() {
             <CircleAlert size={18} color={Palette.error} />
             <Text style={[styles.noticeText, styles.noticeErrorText]}>Your last payment didn’t go through. Try again with any UPI app below.</Text>
           </Animated.View>
+        ) : cancelled ? (
+          <Animated.View entering={FadeIn} style={styles.notice} accessibilityRole="alert">
+            <Info size={18} color={Palette.primary} />
+            <Text style={styles.noticeText}>Payment not completed. Your order is saved, so you can try again whenever you’re ready.</Text>
+          </Animated.View>
         ) : null}
 
-        {canPay ? (
+        {canPayOnline ? (
+          <Animated.View entering={FadeInDown.delay(Motion.staggerMs).springify()} style={styles.online}>
+            {payment.environment === 'SANDBOX' ? (
+              <View style={styles.devHead}>
+                <FlaskConical size={16} color={Palette.printingAmber} />
+                <Text style={styles.testText}>Test payment. No real money is charged.</Text>
+              </View>
+            ) : null}
+            <Button
+              label={paying === 'confirming' ? 'Checking your payment…' : `Pay ${rupees(order.total_paise)} with UPI`}
+              onPress={() => void payOnline('upi')}
+              loading={paying === 'opening' || paying === 'confirming'}
+            />
+            <Text style={styles.onlineHint}>
+              {paying === 'confirming' ? 'Keep this screen open for a few seconds.' : 'Google Pay, PhonePe, Paytm or any UPI app on this phone.'}
+            </Text>
+            {paying === 'open' ? (
+              <PressableScale onPress={() => void confirmWithServer()} style={styles.linkBtn}>
+                <Text style={styles.linkText}>Finished paying? Check status</Text>
+              </PressableScale>
+            ) : !paying ? (
+              <PressableScale onPress={() => void payOnline('web')} style={styles.linkBtn}>
+                <Text style={styles.linkText}>UPI app not opening? Use the payment page</Text>
+              </PressableScale>
+            ) : null}
+          </Animated.View>
+        ) : canPay ? (
           <>
             <Text style={styles.section} accessibilityRole="header">
               Pay with UPI
@@ -296,8 +410,12 @@ export default function PaymentScreen() {
             <Text style={styles.noticeText}>
               {Platform.OS === 'web'
                 ? 'UPI apps open on your phone. Open EzPrint on your mobile to pay.'
+                : online && payment.configured
+                  ? __DEV__
+                    ? 'Cashfree needs a development build; it can’t run in Expo Go. See PAYMENT_INTEGRATION.md.'
+                    : 'Please update EzPrint to the latest version to pay.'
                 : __DEV__
-                  ? 'UPI payments aren’t configured on the server yet. Set MERCHANT_UPI_ID in the backend .env to enable GPay, PhonePe & Paytm.'
+                  ? 'UPI payments aren’t configured on the server yet. Check the CASHFREE_ settings in the backend .env and the server log.'
                   : 'UPI payments are briefly unavailable. Your order is saved: pay later from your order page, or contact us from Help.'}
             </Text>
           </Animated.View>
@@ -366,6 +484,9 @@ const styles = StyleSheet.create({
   appIcon: { width: 40, height: 40, borderRadius: Radii.md, backgroundColor: Palette.primarySoft, alignItems: 'center', justifyContent: 'center' },
   appInitial: { ...Typography.cardTitle, fontFamily: Fonts.extrabold, color: Palette.primary },
   appName: { ...Typography.cardTitle, color: Palette.textPrimary, flex: 1 },
+  online: { gap: Space.sm },
+  onlineHint: { ...Typography.caption, color: Palette.textMuted, textAlign: 'center' },
+  testText: { ...Typography.caption, fontFamily: Fonts.bold, color: Palette.printingAmber, flexShrink: 1 },
   linkBtn: { minHeight: Layout.minTouchTarget, alignItems: 'center', justifyContent: 'center' },
   linkText: { ...Typography.body, color: Palette.primaryBright, fontFamily: Fonts.bold },
   notice: { flexDirection: 'row', gap: Space.md, padding: Space.lg, borderRadius: Radii.lg, backgroundColor: Palette.primarySoft, alignItems: 'flex-start' },

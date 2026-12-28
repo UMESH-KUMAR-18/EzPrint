@@ -25,6 +25,7 @@ from app.core.catalog import (
     starting_price,
     upload_kinds_for,
 )
+from app.core.cashfree import CashfreeConfigError, load_config
 from app.core.config import settings
 from app.core.storage import MEDIA_DIR, delete_object
 from app.models.catalog import Banner, Service
@@ -201,14 +202,36 @@ def upi_url(order: Order) -> str | None:
 
 
 def payment_info(order: Order) -> PaymentInfo:
+    try:
+        config = load_config()
+        broken = False
+    except CashfreeConfigError:
+        config, broken = None, True
+    if config or broken:
+        return PaymentInfo(
+            provider="cashfree",
+            environment=config.environment if config else None,
+            upi_url=None,
+            payee_vpa=None,
+            payee_name=settings.MERCHANT_NAME,
+            amount=order.total_paise,
+            configured=not broken,
+            dev_simulation=can_simulate_payment(),
+        )
     return PaymentInfo(
+        provider="upi",
         upi_url=upi_url(order),
         payee_vpa=settings.MERCHANT_UPI_ID or None,
         payee_name=settings.MERCHANT_NAME,
         amount=order.total_paise,
         configured=bool(settings.MERCHANT_UPI_ID),
-        dev_simulation=settings.is_development,
+        dev_simulation=can_simulate_payment(),
     )
+
+
+def can_simulate_payment() -> bool:
+    """Fake payments: development only, and never next to a live payment gateway."""
+    return settings.is_development and settings.CASHFREE_ENV.strip().upper() != "PRODUCTION"
 
 
 def order_out(order: Order) -> OrderOut:
@@ -216,6 +239,10 @@ def order_out(order: Order) -> OrderOut:
     out.preference_labels = describe_preferences(order.service_slug, order.preferences)
     if order.payment_status in {"pending", "failed"} and order.status == "awaiting_payment":
         out.payment = payment_info(order)
+    elif order.payment_status == "verifying" and order.status == "awaiting_payment":
+        info = payment_info(order)
+        # Cashfree can be asked again; a direct UPI payment waits for a person.
+        out.payment = info if info.provider == "cashfree" else None
     return out
 
 

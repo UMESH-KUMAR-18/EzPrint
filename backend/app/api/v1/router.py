@@ -9,6 +9,7 @@ from app.api.v1.endpoints import (
     auth,
     health,
     orders,
+    payments,
     serviceability,
     storefront,
     uploads,
@@ -22,5 +23,6 @@ api_router.include_router(storefront.router)
 api_router.include_router(uploads.router)
 api_router.include_router(account.router)
 api_router.include_router(orders.router)
+api_router.include_router(payments.router)
 api_router.include_router(admin.router)
 api_router.include_router(admin_zones.router)

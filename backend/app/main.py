@@ -11,6 +11,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.v1.router import api_router
+from app.core.cashfree import log_status as log_payment_status
 from app.core.config import settings
 from app.core.db_setting import check_db_connection, engine, init_db
 from app.core.storage import MEDIA_DIR
@@ -27,6 +28,7 @@ logger = logging.getLogger("ezprint.api")
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     """Verify PostgreSQL connectivity on startup and dispose engine on shutdown."""
+    log_payment_status()
     db_ok, db_error = check_db_connection()
     if db_ok:
         logger.info("PostgreSQL connection established (%s:%s/%s).",

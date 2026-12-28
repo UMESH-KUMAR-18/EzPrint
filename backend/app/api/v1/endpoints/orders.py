@@ -11,10 +11,12 @@ from sqlalchemy.orm import Session
 from app.core.catalog import DEFINITIONS_BY_SLUG, upload_kinds_for
 from app.core.commerce import (
     build_quote,
+    can_simulate_payment,
     get_active_service,
     mark_paid,
     new_order_code,
     order_out,
+    payment_info,
     push_status,
     resolve_upload,
     utc_iso,
@@ -22,6 +24,7 @@ from app.core.commerce import (
 from app.core.config import settings
 from app.core.db_setting import get_db
 from app.core.deps import get_current_user
+from app.core.payments import close_checkout, lock_order
 from app.core.zones import ORDER_BLOCKED, check_location
 from app.models.catalog import Service
 from app.models.order import Address, Order, Upload
@@ -188,6 +191,8 @@ def confirm_payment(
     order = _owned_order(db, user, order_id)
     if order.status == "cancelled":
         raise HTTPException(status_code=409, detail="This order was cancelled.")
+    if payment_info(order).provider == "cashfree":
+        raise HTTPException(status_code=409, detail="Payments are confirmed automatically.")
     if order.payment_status in {"pending", "failed"}:
         order.payment_status = "verifying"
         if payload.reference:
@@ -205,7 +210,7 @@ def confirm_payment(
 def simulate_payment(
     order_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> OrderOut:
-    if not settings.is_development:
+    if not can_simulate_payment():
         raise HTTPException(status_code=404, detail="Not found")
     order = _owned_order(db, user, order_id)
     if order.payment_status != "paid":
@@ -221,9 +226,11 @@ def simulate_payment(
 def cancel_order(
     order_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> OrderOut:
-    order = _owned_order(db, user, order_id)
+    _owned_order(db, user, order_id)
+    order = lock_order(db, order_id)
     if order.status != "awaiting_payment" or order.payment_status == "paid":
         raise HTTPException(status_code=409, detail="This order can no longer be cancelled.")
+    close_checkout(db, order)
     push_status(order, "cancelled", "Cancelled by customer")
     db.commit()
     db.refresh(order)

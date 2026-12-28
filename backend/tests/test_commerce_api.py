@@ -55,6 +55,9 @@ class CommerceApiTests(unittest.TestCase):
             patch.object(settings, "MERCHANT_UPI_ID", "ezprint@okaxis"),
             patch.object(settings, "UPI_WEBHOOK_SECRET", "whsec-test"),
             patch.object(settings, "ADMIN_EMAILS", ""),
+            patch.object(settings, "CASHFREE_ENV", ""),
+            patch.object(settings, "CASHFREE_CLIENT_ID", ""),
+            patch.object(settings, "CASHFREE_CLIENT_SECRET", ""),
         ]
         for p in cls.patches:
             p.start()

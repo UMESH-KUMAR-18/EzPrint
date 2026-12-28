@@ -34,8 +34,14 @@ export default function OrderDetailScreen() {
 
   const load = useCallback(async () => {
     try {
-      setOrder(await api.order(Number(id)));
+      const fresh = await api.order(Number(id));
+      setOrder(fresh);
       setLoadError(null);
+      // The app may have been closed mid-payment: ask the server what really happened.
+      if (fresh.payment?.provider === 'cashfree' && fresh.payment.configured) {
+        const state = await api.verifyPayment(fresh.id).catch(() => null);
+        if (state) setOrder(state.order);
+      }
     } catch (e) {
       setLoadError(e instanceof ApiError && e.status === 404 ? 'missing' : 'offline');
     }

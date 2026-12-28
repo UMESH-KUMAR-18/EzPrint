@@ -94,7 +94,7 @@ The in-app map is free on Android and iPhone, but a published Android build need
 
 - [ ] `MERCHANT_UPI_ID` and `MERCHANT_NAME` are your real business UPI details.
 - [ ] Place a ₹1 test order and pay it from a real UPI app.
-- [ ] `UPI_WEBHOOK_SECRET` set if you connect a payment provider webhook.
+- [ ] Cashfree switched to Production: follow [PAYMENT_INTEGRATION.md](PAYMENT_INTEGRATION.md), section 6. The UPI settings above are only used while Cashfree is off.
 
 ## 6. Sign-in
 

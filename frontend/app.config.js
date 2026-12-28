@@ -25,6 +25,18 @@ module.exports = ({ config }) => {
   const googleIosClientId = readEnvironmentValue('GOOGLE_IOS_CLIENT_ID');
   return {
     ...config,
+    ios: {
+      ...config.ios,
+      infoPlist: {
+        ...config.ios?.infoPlist,
+        // UPI apps the Cashfree checkout may look for on iPhone (list from Cashfree's docs).
+        LSApplicationQueriesSchemes: [
+          ...(config.ios?.infoPlist?.LSApplicationQueriesSchemes ?? []),
+          'amazonpay', 'upi', 'credpay', 'bhim', 'paytmmp', 'phonepe', 'tez', 'navipay', 'mobikwik',
+          'myairtel', 'popclubapp', 'super', 'kiwi', 'simplypayupi', 'whatsapp',
+        ],
+      },
+    },
     extra: {
       ...config.extra,
       googleWebClientId,

@@ -19,6 +19,7 @@
     delivered: 'Delivered',
     cancelled: 'Cancelled',
   };
+  const ONLINE_PAYMENT = { INITIATED: 'Not paid yet', PENDING: 'Processing', SUCCESS: 'Paid', FAILED: 'Failed', USER_CANCELLED: 'Not completed', REFUNDED: 'Refunded' };
   const PAYMENT = { pending: 'Unpaid', verifying: 'Verify payment', paid: 'Paid', failed: 'Failed', refunded: 'Refunded' };
   const NEXT_STEP = {
     confirmed: ['printing', 'Start printing'],
@@ -600,7 +601,7 @@
       return {
         title: `Cancel ${o.code}?`,
         message: 'The customer will see this order as cancelled.',
-        detail: o.payment_status === 'paid' ? `<p class="alert alert-warn">Cancelling doesn’t refund the ${total} they paid. Send any refund from your UPI or bank app.</p>` : '',
+        detail: o.payment_status === 'paid' ? `<p class="alert alert-warn">Cancelling doesn’t refund the ${total} they paid. ${(o.payments || []).length ? 'Refund it from the Cashfree dashboard.' : 'Send any refund from your UPI or bank app.'}</p>` : '',
         confirmLabel: 'Cancel order', danger: true,
       };
     }
@@ -621,7 +622,8 @@
     const paint = () => {
       const a = o.address || {};
       const next = NEXT_STEP[o.status];
-      const canVerify = ['pending', 'verifying', 'failed'].includes(o.payment_status) && o.status !== 'cancelled';
+      const online = (o.payments || []).length > 0; // Cashfree confirms these; never by hand
+      const canVerify = !online && ['pending', 'verifying', 'failed'].includes(o.payment_status) && o.status !== 'cancelled';
       const paid = o.payment_status === 'paid';
       // Same rule the API enforces: until payment is verified, only "Awaiting payment" and "Cancelled" are allowed.
       const allowed = (k) => paid || k === 'cancelled' || k === 'awaiting_payment' || k === o.status;
@@ -639,7 +641,9 @@
           <button class="icon-btn bare" data-close aria-label="Close">${ICONS.close}</button>
         </div>
         <div class="drawer-body">
-          ${o.payment_status === 'verifying' ? `<div class="alert alert-warn">Customer says they paid${o.payment_ref ? ` · UTR <b class="mono">${esc(o.payment_ref)}</b>${copyBtn(o.payment_ref, 'UTR')}` : ''}. Check your UPI app or bank for ${rupees(o.total_paise)} with the note “${esc(o.code)}”.</div>` : ''}
+          ${online && o.payment_status === 'verifying' ? '<div class="alert alert-warn">Cashfree is still processing this payment. Don’t print until it shows as Paid.</div>' : ''}
+          ${(o.payments || []).filter((p) => p.review_note).map((p) => `<div class="alert alert-error"><b class="mono">${esc(p.gateway_order_id)}</b>: ${esc(p.review_note)}</div>`).join('')}
+          ${!online && o.payment_status === 'verifying' ? `<div class="alert alert-warn">Customer says they paid${o.payment_ref ? ` · UTR <b class="mono">${esc(o.payment_ref)}</b>${copyBtn(o.payment_ref, 'UTR')}` : ''}. Check your UPI app or bank for ${rupees(o.total_paise)} with the note “${esc(o.code)}”.</div>` : ''}
           ${o.payment_status === 'failed' ? '<div class="alert alert-error">The last payment attempt failed. The customer can try again from the app.</div>' : ''}
           <div><div class="section-title">Customer</div><dl class="kv">
             <dt>Name</dt><dd>${esc(o.customer?.full_name || a.full_name || '—')}</dd>
@@ -658,10 +662,12 @@
             <div><span>${esc(o.quote.delivery_label || 'Delivery')}</span><span class="num">${o.quote.delivery_fee ? rupees(o.quote.delivery_fee) : 'Free'}</span></div>
             <div class="total"><span>${paid ? 'Paid' : 'Total'}</span><span class="num">${rupees(o.total_paise)}</span></div>
           </div></div>
+          ${online ? `<div><div class="section-title">Online payments</div><dl class="kv">${o.payments.map((p) => `<dt>${esc(ONLINE_PAYMENT[p.status] || p.status)}</dt><dd><span class="num">${rupees(p.amount_paise)}</span>${p.method ? ` · ${esc(p.method)}` : ''}${p.environment === 'SANDBOX' ? ' · <b>TEST, no real money</b>' : ''}<br><span class="mono tiny">${esc(p.gateway_order_id)}</span>${copyBtn(p.gateway_order_id, 'Cashfree order id')}<br><span class="tiny muted">${fmtDate(p.verified_at || p.created_at)}</span></dd>`).join('')}</dl></div>` : ''}
           <div><div class="section-title">Timeline</div><div class="timeline">${(o.status_history || []).map((h) => `<div class="tl"><i></i><div><b>${esc(STATUS[h.status] || h.status)}</b><small>${fmtDate(h.at)}${h.note ? ` · ${esc(h.note)}` : ''}</small></div></div>`).join('')}</div></div>
         </div>
         <div class="drawer-foot">
           ${canVerify ? `<div class="foot-row"><button class="btn btn-success" id="act-paid">${ICONS.check} Mark payment verified</button>${o.payment_status !== 'failed' ? '<button class="btn btn-danger" id="act-failed">Payment failed</button>' : ''}</div>` : ''}
+          ${online ? '<button class="btn btn-soft" id="act-check">Check with Cashfree</button>' : ''}
           ${next && paid ? `<button class="btn btn-primary" id="act-next">${next[1]} ${ICONS.chevron}</button>` : ''}
           <span class="foot-label">Change status manually</span>
           <div class="foot-row">
@@ -686,6 +692,12 @@
       };
       $('#act-paid', d.el)?.addEventListener('click', (e) => patch(e.currentTarget, { payment_status: 'paid' }, o.status === 'awaiting_payment' ? 'Payment verified. The 24-hour clock has started' : 'Payment verified'));
       $('#act-failed', d.el)?.addEventListener('click', (e) => patch(e.currentTarget, { payment_status: 'failed' }, 'Marked as failed'));
+      $('#act-check', d.el)?.addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
+        try {
+          o = await api(`/admin/orders/${o.id}/payment/check`, { method: 'POST' });
+          toast(`Payment: ${PAYMENT[o.payment_status] || o.payment_status}`); paint(); tickTimers(); refreshVerifyBadge(); $('#view')._reload?.();
+        } catch (ex) { toast(ex.message, 'error'); }
+      }));
       $('#act-next', d.el)?.addEventListener('click', (e) => patch(e.currentTarget, { status: next[0] }, `Moved to ${STATUS[next[0]]}`));
       // The API only records a note together with a status change, so Update waits for a new status.
       const sel = $('#act-status', d.el);

@@ -27,6 +27,7 @@ from app.core.commerce import (
 from app.core.config import settings
 from app.core.db_setting import get_db
 from app.core.deps import is_admin_user, require_admin
+from app.core.payments import close_checkout, lock_order, verify_payment
 from app.core.storage import (
     PUBLIC_PREFIX,
     local_path,
@@ -35,6 +36,7 @@ from app.core.storage import (
 )
 from app.models.catalog import Banner, Service
 from app.models.order import Address, Order, Upload
+from app.models.payment import Payment
 from app.models.pincode import ServiceablePinCode
 from app.models.user import User, utc_now
 from app.models.zone import ServiceZone
@@ -415,6 +417,15 @@ class OrderPatch(BaseModel):
     note: str | None = Field(default=None, max_length=200)
 
 
+def _payment_rows(db: Session, order: Order) -> list[dict[str, Any]]:
+    rows = db.scalars(
+        select(Payment).where(Payment.order_id == order.id).order_by(Payment.attempt.desc())
+    )
+    keys = ("id", "gateway_order_id", "gateway_payment_id", "environment", "amount_paise",
+            "currency", "method", "status", "review_note", "created_at", "verified_at")
+    return [{key: getattr(row, key) for key in keys} for row in rows]
+
+
 def _admin_order(order: Order, user: User | None) -> dict[str, Any]:
     data = OrderOut.model_validate(order).model_dump()
     data["customer"] = (
@@ -461,7 +472,16 @@ def get_order(
     order = db.get(Order, order_id)
     if not order:
         raise HTTPException(status_code=404, detail="Order not found.")
-    return _admin_order(order, db.get(User, order.user_id))
+    return _admin_order(order, db.get(User, order.user_id)) | {"payments": _payment_rows(db, order)}
+
+
+@router.post("/orders/{order_id}/payment/check")
+def check_payment(
+    order_id: int, _: User = Depends(require_admin), db: Session = Depends(get_db)
+) -> dict[str, Any]:
+    """Ask Cashfree for the latest payment and refund status."""
+    order, _payment = verify_payment(db, order_id, check_refunds=True)
+    return _admin_order(order, db.get(User, order.user_id)) | {"payments": _payment_rows(db, order)}
 
 
 @router.patch("/orders/{order_id}")
@@ -471,9 +491,7 @@ def patch_order(
     _: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    order = db.get(Order, order_id)
-    if not order:
-        raise HTTPException(status_code=404, detail="Order not found.")
+    order = lock_order(db, order_id)
     if payload.payment_status:
         if payload.payment_status not in PAYMENT_STATUSES:
             raise HTTPException(status_code=422, detail="Unknown payment status.")
@@ -486,6 +504,8 @@ def patch_order(
             raise HTTPException(status_code=422, detail="Unknown order status.")
         if payload.status != "cancelled" and order.payment_status != "paid" and payload.status != "awaiting_payment":
             raise HTTPException(status_code=409, detail="Verify the payment before fulfilling.")
+        if payload.status == "cancelled" and order.payment_status not in {"paid", "refunded"}:
+            close_checkout(db, order)
         push_status(order, payload.status, payload.note)
         if payload.status == "confirmed" and not order.sla_deadline:
             order.sla_deadline = utc_now() + timedelta(hours=24)
@@ -493,7 +513,7 @@ def patch_order(
             purge_delivered_files(db, order)
     db.commit()
     db.refresh(order)
-    return _admin_order(order, db.get(User, order.user_id))
+    return _admin_order(order, db.get(User, order.user_id)) | {"payments": _payment_rows(db, order)}
 
 
 def _file_token(upload_id: str) -> str:

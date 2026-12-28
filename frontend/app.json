@@ -52,6 +52,19 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "googleWebClientId": "890079171669-taort21hbhov12ui6an8fti3mjj5erqs.apps.googleusercontent.com",
+      "googleAndroidClientId": "",
+      "googleIosClientId": "",
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "ea7d7f42-dfbd-4297-a889-418e1d944d56"
+      }
     }
   }
 }

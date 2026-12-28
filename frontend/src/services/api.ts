@@ -164,12 +164,28 @@ export interface Address extends AddressInput {
 }
 
 export interface PaymentInfo {
+  /** "cashfree" is confirmed automatically; "upi" is a direct transfer a person verifies. */
+  provider: 'cashfree' | 'upi';
+  environment: string | null;
   upi_url: string | null;
   payee_vpa: string | null;
   payee_name: string;
   amount: number;
   configured: boolean;
   dev_simulation: boolean;
+}
+
+/** Opens one Cashfree checkout. Issued by the server; contains no credentials. */
+export interface Checkout {
+  environment: string;
+  session_id: string;
+  gateway_order_id: string;
+}
+
+export interface PaymentState {
+  order: Order;
+  attempt_status: 'INITIATED' | 'PENDING' | 'SUCCESS' | 'FAILED' | 'USER_CANCELLED' | 'REFUNDED' | null;
+  checkout: Checkout | null;
 }
 
 export interface Order {
@@ -303,6 +319,12 @@ export const api = {
       body: { reference: reference || null },
       auth: true,
     }),
+  /** Cashfree: open a checkout, or get the one already open for this order. */
+  startPayment: (id: number) =>
+    request<PaymentState>(`/orders/${id}/payment/start`, { method: 'POST', auth: true }),
+  /** Cashfree: ask the server to check what really happened to the payment. */
+  verifyPayment: (id: number) =>
+    request<PaymentState>(`/orders/${id}/payment/verify`, { method: 'POST', auth: true }),
   simulatePayment: (id: number) =>
     request<Order>(`/orders/${id}/payment/simulate`, { method: 'POST', auth: true }),
   cancelOrder: (id: number) =>
