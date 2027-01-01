@@ -13,7 +13,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Defs, G, Path, Pattern, Rect } from 'react-native-svg';
 
-import { Layout, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Layout, LightPalette, Radii, Space, Typography } from '@/constants/designTokens';
 import { greeting } from '@/lib/format';
 
 const ART_SIZE = 104;
@@ -21,7 +21,7 @@ const ART_SIZE = 104;
 /** Sunrise, sun, sunset or moon, to match the greeting. */
 function TimeIcon() {
   const hour = new Date().getHours();
-  const props = { size: 14, color: Palette.accentSun, strokeWidth: 2.4 };
+  const props = { size: 14, color: LightPalette.accentSun, strokeWidth: 2.4 };
   if (hour >= 5 && hour < 12) return <Sunrise {...props} />;
   if (hour >= 12 && hour < 17) return <Sun {...props} />;
   if (hour >= 17 && hour < 20) return <Sunset {...props} />;
@@ -46,22 +46,22 @@ function HeroArt() {
     <Animated.View style={float} accessible={false}>
       <Svg width={ART_SIZE} height={ART_SIZE} viewBox="0 0 120 120">
         <G transform="rotate(-13 60 64)">
-          <Rect x={30} y={22} width={60} height={80} rx={8} fill={Palette.surface} fillOpacity={0.16} stroke={Palette.surface} strokeOpacity={0.35} strokeWidth={1.2} />
+          <Rect x={30} y={22} width={60} height={80} rx={8} fill={LightPalette.surface} fillOpacity={0.16} stroke={LightPalette.surface} strokeOpacity={0.35} strokeWidth={1.2} />
         </G>
         <G transform="rotate(10 60 64)">
-          <Rect x={30} y={22} width={60} height={80} rx={8} fill={Palette.primarySoft} fillOpacity={0.6} />
+          <Rect x={30} y={22} width={60} height={80} rx={8} fill={LightPalette.primarySoft} fillOpacity={0.6} />
         </G>
-        <Path d="M37,22 H74 L90,38 V95 A7,7 0 0 1 83,102 H37 A7,7 0 0 1 30,95 V29 A7,7 0 0 1 37,22 Z" fill={Palette.surface} />
-        <Path d="M74,22 L90,38 H78 A4,4 0 0 1 74,34 Z" fill={Palette.cta} />
-        <Rect x={38} y={34} width={26} height={6} rx={3} fill={Palette.primaryBright} />
-        <Rect x={38} y={46} width={42} height={4} rx={2} fill={Palette.borderStrong} />
-        <Rect x={38} y={54} width={34} height={4} rx={2} fill={Palette.borderStrong} />
-        <Rect x={38} y={64} width={42} height={28} rx={4} fill={Palette.primarySoft} />
-        <Path d="M38,92 L50,77 L58,85 L65,79 L80,92 Z" fill={Palette.heroGlow} />
-        <Rect x={69} y={68} width={6} height={6} rx={3} fill={Palette.accentSun} />
-        <Path d={sparkle(14, 34, 7)} fill={Palette.surface} />
-        <Path d={sparkle(106, 94, 6)} fill={Palette.surface} fillOpacity={0.8} />
-        <Path d={sparkle(102, 16, 4)} fill={Palette.accentSun} />
+        <Path d="M37,22 H74 L90,38 V95 A7,7 0 0 1 83,102 H37 A7,7 0 0 1 30,95 V29 A7,7 0 0 1 37,22 Z" fill={LightPalette.surface} />
+        <Path d="M74,22 L90,38 H78 A4,4 0 0 1 74,34 Z" fill={LightPalette.cta} />
+        <Rect x={38} y={34} width={26} height={6} rx={3} fill={LightPalette.primaryBright} />
+        <Rect x={38} y={46} width={42} height={4} rx={2} fill={LightPalette.borderStrong} />
+        <Rect x={38} y={54} width={34} height={4} rx={2} fill={LightPalette.borderStrong} />
+        <Rect x={38} y={64} width={42} height={28} rx={4} fill={LightPalette.primarySoft} />
+        <Path d="M38,92 L50,77 L58,85 L65,79 L80,92 Z" fill={LightPalette.heroGlow} />
+        <Rect x={69} y={68} width={6} height={6} rx={3} fill={LightPalette.accentSun} />
+        <Path d={sparkle(14, 34, 7)} fill={LightPalette.surface} />
+        <Path d={sparkle(106, 94, 6)} fill={LightPalette.surface} fillOpacity={0.8} />
+        <Path d={sparkle(102, 16, 4)} fill={LightPalette.accentSun} />
       </Svg>
     </Animated.View>
   );
@@ -73,7 +73,7 @@ function GridTexture() {
     <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
       <Defs>
         <Pattern id="ezHeroGrid" patternUnits="userSpaceOnUse" width={22} height={22}>
-          <Path d="M22 0 H0 V22" fill="none" stroke={Palette.surface} strokeOpacity={0.07} strokeWidth={1} />
+          <Path d="M22 0 H0 V22" fill="none" stroke={LightPalette.surface} strokeOpacity={0.07} strokeWidth={1} />
         </Pattern>
       </Defs>
       <Rect width="100%" height="100%" fill="url(#ezHeroGrid)" />
@@ -83,13 +83,14 @@ function GridTexture() {
 
 /**
  * Home's greeting as a brand hero: the one indigo gradient on the screen (UI_GUIDELINES §3), so it
- * reads as "start here" and never blends into the white service cards below it.
+ * reads as "start here" and never blends into the service cards below it. Brand art: the same colours in
+ * light and dark mode, so it uses `LightPalette` directly.
  */
 export function GreetingHero({ name, intro }: { name?: string; intro: boolean }) {
   return (
     <Animated.View entering={FadeInDown.springify()} style={styles.wrap}>
       <LinearGradient
-        colors={[Palette.primaryBright, Palette.primary, Palette.primaryDeep]}
+        colors={[LightPalette.primaryBright, LightPalette.primary, LightPalette.primaryDeep]}
         locations={[0, 0.55, 1]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
@@ -127,7 +128,7 @@ const styles = StyleSheet.create({
     height: 220,
     borderRadius: Radii.pill,
     borderWidth: 1,
-    borderColor: Palette.onBrandBorder,
+    borderColor: LightPalette.onBrandBorder,
     right: -70,
     top: -120,
   },
@@ -141,12 +142,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: Space.sm + 2,
     paddingVertical: Space.xs,
     borderRadius: Radii.pill,
-    backgroundColor: Palette.onBrandGlass,
+    backgroundColor: LightPalette.onBrandGlass,
     borderWidth: 1,
-    borderColor: Palette.onBrandBorder,
+    borderColor: LightPalette.onBrandBorder,
     maxWidth: '100%',
   },
-  chipText: { ...Typography.label, color: Palette.textInverse, flexShrink: 1 },
-  title: { ...Typography.heroTitle, color: Palette.textInverse },
-  line: { ...Typography.caption, fontFamily: Typography.body.fontFamily, color: Palette.inverseMuted, paddingRight: Space.sm },
+  chipText: { ...Typography.label, color: LightPalette.textInverse, flexShrink: 1 },
+  title: { ...Typography.heroTitle, color: LightPalette.textInverse },
+  line: { ...Typography.caption, fontFamily: Typography.body.fontFamily, color: LightPalette.inverseMuted, paddingRight: Space.sm },
 });

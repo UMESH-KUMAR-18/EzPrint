@@ -16,6 +16,7 @@ This file is the persistent project rulebook for **EzPrint** (on-demand PDF prin
 
 - **Always import design tokens** from `frontend/src/constants/designTokens.ts` (`Palette`, `Fonts`, `Space`, `Radii`, `Typography`, `Elevation`, `Motion`, `HapticsPolicy`, `Layout`).
 - **Never hardcode** raw hex colors, arbitrary spacing, border radii, or spring constants directly inside components or screens.
+- **Light and dark themes:** in components read colours with `useTheme()` and build styles with `createStyles()` (`frontend/src/context/ThemeContext.tsx`). Never import a fixed palette, except for brand artwork that looks the same in both themes (`LightPalette`). Use `Palette.primaryInk` for indigo text and icons, and `Palette.primary` only for indigo fills.
 - Keep `frontend/src/constants/theme.ts` aligned with `designTokens.ts`.
 - **Before building or changing any UI, read and follow [`UI_GUIDELINES.md`](UI_GUIDELINES.md)** (typography, colour ratios, screen-fit rules, copy & trust, pre-ship checklist).
 

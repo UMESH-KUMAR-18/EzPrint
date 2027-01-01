@@ -24,7 +24,8 @@ import { Card, CardLabel, ErrorState, ScreenHeader } from '@/components/ui/Commo
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { TextField } from '@/components/ui/TextField';
-import { Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Fonts, Layout, Motion, Radii, Space, Typography } from '@/constants/designTokens';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 import { useToast } from '@/context/ToastContext';
 import { deliveryPromise, rupees } from '@/lib/format';
 import { isCheckoutAvailable, openCheckout, type CheckoutMode } from '@/lib/cashfree';
@@ -52,6 +53,8 @@ function phaseOf(order: Order): Phase {
 }
 
 export default function PaymentScreen() {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const toast = useToast();
   const [order, setOrder] = useState<Order | null>(null);
@@ -261,7 +264,7 @@ export default function PaymentScreen() {
       <SafeAreaView style={styles.safe}>
         {paid ? <Confetti /> : null}
         <View style={styles.doneWrap}>
-          <Animated.View entering={ZoomIn.springify().damping(14)} style={[styles.doneBadge, { backgroundColor: paid ? Palette.slaSuccess : Palette.printingAmber }]}>
+          <Animated.View entering={ZoomIn.springify().damping(14)} style={[styles.doneBadge, { backgroundColor: paid ? Palette.slaFill : Palette.printingFill }]}>
             {paid ? <Check size={48} color={Palette.textInverse} strokeWidth={3} /> : <Clock size={44} color={Palette.textInverse} strokeWidth={2.6} />}
           </Animated.View>
           <Animated.Text entering={FadeInDown.delay(150).springify()} style={styles.doneTitle} accessibilityRole="header">
@@ -348,7 +351,7 @@ export default function PaymentScreen() {
           </Animated.View>
         ) : cancelled ? (
           <Animated.View entering={FadeIn} style={styles.notice} accessibilityRole="alert">
-            <Info size={18} color={Palette.primary} />
+            <Info size={18} color={Palette.primaryInk} />
             <Text style={styles.noticeText}>Payment not completed. Your order is saved, so you can try again whenever you’re ready.</Text>
           </Animated.View>
         ) : null}
@@ -391,7 +394,7 @@ export default function PaymentScreen() {
                     {i > 0 ? <View style={styles.appDivider} /> : null}
                     <PressableScale onPress={() => void payWith(app.scheme)} style={styles.appRow} hapticKind="none" scaleTo={0.98} accessibilityLabel={`Pay ${rupees(order.total_paise)} with ${app.name}`}>
                       <View style={styles.appIcon}>
-                        {app.initial ? <Text style={styles.appInitial}>{app.initial}</Text> : <Smartphone size={20} color={Palette.primary} />}
+                        {app.initial ? <Text style={styles.appInitial}>{app.initial}</Text> : <Smartphone size={20} color={Palette.primaryInk} />}
                       </View>
                       <Text style={styles.appName}>{app.name}</Text>
                       <ChevronRight size={18} color={Palette.textMuted} />
@@ -406,7 +409,7 @@ export default function PaymentScreen() {
           </>
         ) : (
           <Animated.View entering={FadeIn} style={styles.notice}>
-            <Info size={18} color={Palette.primary} />
+            <Info size={18} color={Palette.primaryInk} />
             <Text style={styles.noticeText}>
               {Platform.OS === 'web'
                 ? 'UPI apps open on your phone. Open EzPrint on your mobile to pay.'
@@ -458,7 +461,7 @@ export default function PaymentScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette }) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: Palette.canvas },
   flex: { flex: 1 },
   content: { padding: Layout.screenPadding, gap: Space.md, paddingBottom: Space.section },
@@ -482,7 +485,7 @@ const styles = StyleSheet.create({
   appDivider: { height: 1, backgroundColor: Palette.border, marginLeft: Space.lg + 40 + Space.md },
   appRow: { flexDirection: 'row', alignItems: 'center', gap: Space.md, backgroundColor: Palette.surface, paddingHorizontal: Space.lg, minHeight: 64 },
   appIcon: { width: 40, height: 40, borderRadius: Radii.md, backgroundColor: Palette.primarySoft, alignItems: 'center', justifyContent: 'center' },
-  appInitial: { ...Typography.cardTitle, fontFamily: Fonts.extrabold, color: Palette.primary },
+  appInitial: { ...Typography.cardTitle, fontFamily: Fonts.extrabold, color: Palette.primaryInk },
   appName: { ...Typography.cardTitle, color: Palette.textPrimary, flex: 1 },
   online: { gap: Space.sm },
   onlineHint: { ...Typography.caption, color: Palette.textMuted, textAlign: 'center' },
@@ -490,7 +493,7 @@ const styles = StyleSheet.create({
   linkBtn: { minHeight: Layout.minTouchTarget, alignItems: 'center', justifyContent: 'center' },
   linkText: { ...Typography.body, color: Palette.primaryBright, fontFamily: Fonts.bold },
   notice: { flexDirection: 'row', gap: Space.md, padding: Space.lg, borderRadius: Radii.lg, backgroundColor: Palette.primarySoft, alignItems: 'flex-start' },
-  noticeText: { ...Typography.body, color: Palette.primary, flex: 1 },
+  noticeText: { ...Typography.body, color: Palette.primaryInk, flex: 1 },
   noticeError: { backgroundColor: Palette.errorSoft },
   noticeErrorText: { color: Palette.error },
   dev: { gap: Space.sm, padding: Space.lg, borderRadius: Radii.lg, borderWidth: 1, borderStyle: 'dashed', borderColor: Palette.printingAmber, backgroundColor: Palette.printingSoft },
@@ -513,4 +516,4 @@ const styles = StyleSheet.create({
   checkAgain: { flexDirection: 'row', alignItems: 'center', gap: Space.xs, minHeight: Layout.minTouchTarget, paddingHorizontal: Space.md },
   checkAgainText: { ...Typography.body, fontFamily: Fonts.bold, color: Palette.primaryBright },
   doneActions: { padding: Layout.screenPadding, gap: Space.sm },
-});
+}));

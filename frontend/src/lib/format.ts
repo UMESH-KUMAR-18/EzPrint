@@ -1,4 +1,4 @@
-import { Palette } from '@/constants/designTokens';
+import type { ThemePalette } from '@/constants/designTokens';
 
 /** Paise → "₹1,234" / "₹12.50". */
 export function rupees(paise: number): string {
@@ -53,14 +53,15 @@ export function initials(name?: string | null, email?: string | null): string {
   return ((parts[0]?.[0] ?? '?') + (name && parts[1] ? parts[1][0] : '')).toUpperCase();
 }
 
+/** Colours are palette keys, resolved against the active theme by `StatusBadge`. */
 export const ORDER_STATUS = {
-  awaiting_payment: { label: 'Awaiting payment', color: Palette.textSecondary, soft: Palette.surfaceSubtle },
-  confirmed: { label: 'Confirmed', color: Palette.primaryBright, soft: Palette.primarySoft },
-  printing: { label: 'Printing', color: Palette.printingAmber, soft: Palette.printingSoft },
-  out_for_delivery: { label: 'Out for delivery', color: Palette.primary, soft: Palette.primarySoft },
-  delivered: { label: 'Delivered', color: Palette.slaSuccess, soft: Palette.slaSoft },
-  cancelled: { label: 'Cancelled', color: Palette.error, soft: Palette.errorSoft },
-} as const;
+  awaiting_payment: { label: 'Awaiting payment', color: 'textSecondary', soft: 'surfaceSubtle' },
+  confirmed: { label: 'Confirmed', color: 'primaryBright', soft: 'primarySoft' },
+  printing: { label: 'Printing', color: 'printingAmber', soft: 'printingSoft' },
+  out_for_delivery: { label: 'Out for delivery', color: 'primaryInk', soft: 'primarySoft' },
+  delivered: { label: 'Delivered', color: 'slaSuccess', soft: 'slaSoft' },
+  cancelled: { label: 'Cancelled', color: 'error', soft: 'errorSoft' },
+} as const satisfies Record<string, { label: string; color: keyof ThemePalette; soft: keyof ThemePalette }>;
 
 export type OrderStatus = keyof typeof ORDER_STATUS;
 

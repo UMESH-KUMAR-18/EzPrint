@@ -1,11 +1,13 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Card, CardLabel } from '@/components/ui/Common';
-import { Fonts, Palette, Space, Typography } from '@/constants/designTokens';
+import { Fonts, Space, Typography } from '@/constants/designTokens';
+import { createStyles } from '@/context/ThemeContext';
 import { rupees } from '@/lib/format';
 import type { Quote } from '@/services/api';
 
 function Row({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
+  const styles = useStyles();
   return (
     <View style={styles.row}>
       <Text style={styles.label}>{label}</Text>
@@ -30,6 +32,7 @@ export function BillSummary({
   total?: number;
   footnote?: string | null;
 }) {
+  const styles = useStyles();
   return (
     <Card style={styles.card}>
       <CardLabel>Bill details</CardLabel>
@@ -47,7 +50,7 @@ export function BillSummary({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette }) => StyleSheet.create({
   card: { gap: Space.md },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Space.md },
   label: { ...Typography.body, color: Palette.textSecondary, flex: 1 },
@@ -58,4 +61,4 @@ const styles = StyleSheet.create({
   totalLabel: { ...Typography.cardTitle, color: Palette.textPrimary },
   totalValue: { ...Typography.price, color: Palette.textPrimary },
   footnote: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textMuted },
-});
+}));

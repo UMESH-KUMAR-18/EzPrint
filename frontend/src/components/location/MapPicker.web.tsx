@@ -6,7 +6,8 @@ import { Smartphone } from 'lucide-react-native';
 import { useEffect, useImperativeHandle, type Ref } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Fonts, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Fonts, Radii, Space, Typography } from '@/constants/designTokens';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 
 export interface LatLng {
   latitude: number;
@@ -30,6 +31,8 @@ export function MapPicker({
   onMoveStart: () => void;
   onSettle: (center: LatLng) => void;
 }) {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   useImperativeHandle(ref, () => ({ animateTo: (center) => onSettle(center) }), [onSettle]);
 
   useEffect(() => {
@@ -46,14 +49,14 @@ export function MapPicker({
         <View key={`v${f}`} style={[styles.road, styles.roadV, { left: `${f * 100}%` }]} />
       ))}
       <View style={styles.note}>
-        <Smartphone size={16} color={Palette.primary} />
+        <Smartphone size={16} color={Palette.primaryInk} />
         <Text style={styles.noteText}>Dragging the map works in the EzPrint app. On the web we pin your current location.</Text>
       </View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette }) => StyleSheet.create({
   bg: { backgroundColor: Palette.surfaceSubtle, overflow: 'hidden' },
   road: { position: 'absolute', backgroundColor: Palette.surface },
   roadH: { left: 0, right: 0, height: 10 },
@@ -73,4 +76,4 @@ const styles = StyleSheet.create({
     borderColor: Palette.border,
   },
   noteText: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textSecondary, flex: 1 },
-});
+}));

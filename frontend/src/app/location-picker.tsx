@@ -16,9 +16,10 @@ import { AddressFormSheet } from '@/components/order/AddressFormSheet';
 import { Button } from '@/components/ui/Button';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { Elevation, Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Fonts, Layout, Motion, Radii, Space, Typography } from '@/constants/designTokens';
 import { useAuth } from '@/context/AuthContext';
 import { useDelivery } from '@/context/DeliveryContext';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 import { useToast } from '@/context/ToastContext';
 import { haptic } from '@/lib/haptics';
 import { api, type AddressInput, type DeliveryCheck } from '@/services/api';
@@ -70,6 +71,8 @@ async function lookUp(c: LatLng): Promise<Place | null> {
 }
 
 export default function LocationPickerScreen() {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   const { addressId } = useLocalSearchParams<{ addressId?: string }>();
   const { status } = useAuth();
   const { addresses, refresh, select } = useDelivery();
@@ -215,7 +218,7 @@ export default function LocationPickerScreen() {
         ) : null}
 
         <PressableScale accessibilityRole="button" onPress={() => void goToCurrentLocation()} style={styles.locate} disabled={locating || !start}>
-          {locating ? <ActivityIndicator size="small" color={Palette.primary} /> : <LocateFixed size={18} color={Palette.primary} strokeWidth={2.4} />}
+          {locating ? <ActivityIndicator size="small" color={Palette.primaryInk} /> : <LocateFixed size={18} color={Palette.primaryInk} strokeWidth={2.4} />}
           <Text style={styles.locateText}>Use current location</Text>
         </PressableScale>
       </View>
@@ -291,7 +294,7 @@ export default function LocationPickerScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette, Elevation }) => StyleSheet.create({
   root: { flex: 1, backgroundColor: Palette.canvas },
   flex: { flex: 1 },
   mapArea: { flex: 1, overflow: 'hidden' },
@@ -308,11 +311,11 @@ const styles = StyleSheet.create({
     paddingVertical: Space.sm,
     paddingHorizontal: Space.md,
     borderRadius: Radii.md,
-    backgroundColor: Palette.textPrimary,
+    backgroundColor: Palette.inverseSurface,
   },
   bubbleTitle: { ...Typography.label, color: Palette.textInverse, textAlign: 'center' },
   bubbleText: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.inverseMuted, textAlign: 'center' },
-  bubbleTail: { position: 'absolute', bottom: -6, width: 12, height: 12, backgroundColor: Palette.textPrimary, transform: [{ rotate: '45deg' }] },
+  bubbleTail: { position: 'absolute', bottom: -6, width: 12, height: 12, backgroundColor: Palette.inverseSurface, transform: [{ rotate: '45deg' }] },
   pinShadow: { width: 14, height: 5, borderRadius: Radii.pill, backgroundColor: Palette.scrim, marginTop: -3 },
   back: {
     position: 'absolute',
@@ -352,7 +355,7 @@ const styles = StyleSheet.create({
     borderColor: Palette.borderStrong,
     ...Elevation.card,
   },
-  locateText: { ...Typography.label, color: Palette.primary },
+  locateText: { ...Typography.label, color: Palette.primaryInk },
   panel: {
     backgroundColor: Palette.surface,
     borderTopLeftRadius: Radii.sheet,
@@ -370,4 +373,4 @@ const styles = StyleSheet.create({
   placeSub: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textMuted, marginTop: Space.xxs },
   statusBox: { gap: Space.xs, minHeight: 28 },
   statusText: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textSecondary },
-});
+}));

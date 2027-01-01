@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Fonts, Palette } from '@/constants/designTokens';
+import { Fonts, LightPalette } from '@/constants/designTokens';
 
 /**
  * The EzPrint logo: a rounded tile with a bold "e". Same design as the app icon
@@ -21,14 +21,14 @@ export function LogoTile({ size = 40, tone = 'light', faded = false }: { size?: 
           width: size,
           height: size,
           borderRadius: Math.round(size * 0.27),
-          backgroundColor: brand ? Palette.primary : Palette.surface,
+          backgroundColor: brand ? LightPalette.primary : LightPalette.surface,
           opacity: faded ? 0.45 : 1,
         },
       ]}>
       <Text
         style={[
           styles.glyph,
-          { fontSize: Math.round(size * 0.62), lineHeight: Math.round(size * 0.72), color: brand ? Palette.textInverse : Palette.primary },
+          { fontSize: Math.round(size * 0.62), lineHeight: Math.round(size * 0.72), color: brand ? LightPalette.textInverse : LightPalette.primary },
         ]}>
         e
       </Text>

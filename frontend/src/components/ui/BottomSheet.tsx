@@ -22,7 +22,8 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Layout, Motion, Radii, Space, Typography } from '@/constants/designTokens';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 
 interface BottomSheetProps {
   visible: boolean;
@@ -50,6 +51,8 @@ export function BottomSheet({
   maxHeightRatio = 0.9,
   scrollable = true,
 }: BottomSheetProps) {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const keyboardOpen = useKeyboardState((s) => s.isVisible);
@@ -151,7 +154,7 @@ export function BottomSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette }) => StyleSheet.create({
   fill: { flex: 1 },
   scrim: { backgroundColor: Palette.scrim },
   container: { flex: 1, justifyContent: 'flex-end' },
@@ -187,4 +190,4 @@ const styles = StyleSheet.create({
   },
   body: { paddingHorizontal: Space.xl, paddingTop: Space.sm, paddingBottom: Space.md, gap: Space.md },
   footer: { paddingHorizontal: Space.xl, paddingTop: Space.md },
-});
+}));

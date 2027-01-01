@@ -1,21 +1,16 @@
 import * as DocumentPicker from 'expo-document-picker';
-import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   ArrowRight,
   Camera,
-  CircleCheck,
   FileText,
-  Image as ImageIcon,
   ImagePlus,
   IndianRupee,
   Plus,
   RotateCcw,
-  RotateCw,
   Truck,
   Upload,
-  X,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
@@ -23,10 +18,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import Animated, {
   FadeIn,
   FadeInDown,
-  FadeOut,
   LinearTransition,
-  useAnimatedStyle,
-  withTiming,
 } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -40,31 +32,22 @@ import { PressableScale } from '@/components/ui/PressableScale';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Stepper } from '@/components/ui/Stepper';
 import { TextField } from '@/components/ui/TextField';
-import { Elevation, Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { FilePreviewModal } from '@/components/upload/FilePreviewModal';
+import { UploadedFiles } from '@/components/upload/UploadedFiles';
+import { Fonts, Layout, Motion, Radii, Space, Typography } from '@/constants/designTokens';
 import { visualFor } from '@/constants/services';
 import { useDelivery } from '@/context/DeliveryContext';
 import { useOrderDraft, type DraftFile } from '@/context/OrderDraftContext';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 import { useToast } from '@/context/ToastContext';
 import { rupees } from '@/lib/format';
+import { fileType, isImage, PDF_TYPE, WORD_TYPES } from '@/lib/files';
 import { haptic } from '@/lib/haptics';
 import { api, isOptionVisible, uploadFile, type Quote, type Service } from '@/services/api';
 
 const MAX_MB = 50;
 
-function guessImageType(name: string, given?: string | null): string {
-  if (given && given.startsWith('image/')) return given === 'image/jpg' ? 'image/jpeg' : given;
-  const ext = name.split('.').pop()?.toLowerCase();
-  return ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : ext === 'heic' ? 'image/heic' : 'image/jpeg';
-}
-
-function ProgressBar({ progress }: { progress: number }) {
-  const style = useAnimatedStyle(() => ({ width: withTiming(`${Math.round(progress * 100)}%`, { duration: 200 }) }));
-  return (
-    <View style={styles.progressTrack}>
-      <Animated.View style={[styles.progressFill, style]} />
-    </View>
-  );
-}
+type PickedFile = Pick<DraftFile, 'uri' | 'name' | 'mimeType' | 'size'>;
 
 /**
  * Starting options: the service defaults, overlaid with a previous order's choices when the
@@ -92,6 +75,8 @@ function startingPrefs(service: Service, preset?: string): Record<string, string
 }
 
 export default function ServiceScreen() {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   // `prefs` + `from`: "Print it again" from a delivered order (files are deleted after delivery).
   const { slug, prefs: presetParam, from } = useLocalSearchParams<{ slug: string; prefs?: string; from?: string }>();
   const toast = useToast();
@@ -104,6 +89,9 @@ export default function ServiceScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [prefs, setPrefs] = useState<Record<string, string | number>>({});
   const [files, setFiles] = useState<DraftFile[]>([]);
+  const [previewKey, setPreviewKey] = useState<string | null>(null);
+  // Word files are offered only when the server can convert them to a printable PDF.
+  const [acceptsWord, setAcceptsWord] = useState(false);
   const [notes, setNotes] = useState('');
   const [rawQuote, setQuote] = useState<Quote | null>(null);
   const [rawQuoteError, setQuoteError] = useState<string | null>(null);
@@ -127,6 +115,13 @@ export default function ServiceScreen() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    api
+      .appConfig()
+      .then((c) => setAcceptsWord(Boolean(c.accepts_word)))
+      .catch(() => undefined);
+  }, []);
+
   const doneFiles = useMemo(() => files.filter((f) => f.status === 'done'), [files]);
   const uploading = files.some((f) => f.status === 'uploading');
   const needsFiles = service?.upload_kind !== 'none';
@@ -134,7 +129,7 @@ export default function ServiceScreen() {
   const acceptsImages = service?.upload_kind === 'image' || service?.upload_kind === 'any';
   // Stickers, labels and QR cards are usually images; menus and certificates are usually PDFs.
   const preferImages = service?.upload_kind === 'image' || (service?.upload_kind === 'any' && service.upload_prefers === 'image');
-  const totalPages = doneFiles.reduce((sum, f) => sum + (f.pageCount ?? (f.mimeType.startsWith('image/') ? 1 : 0)), 0);
+  const totalPages = doneFiles.reduce((sum, f) => sum + (f.pageCount ?? (isImage(f.mimeType) ? 1 : 0)), 0);
   // Steppers marked cap_to_pages (e.g. colour pages) can never exceed what was uploaded.
   const effectivePrefs = useMemo(() => {
     if (!service) return prefs;
@@ -181,9 +176,10 @@ export default function ServiceScreen() {
   }, [service, effectivePrefs, doneFiles, canPrice, quoteKey]);
 
   const startUpload = useCallback(
-    (picked: { uri: string; name: string; mimeType: string; size: number }[]) => {
+    (picked: PickedFile[], replaceKey?: string) => {
       if (!service) return;
-      const room = service.max_files - files.length;
+      // A replacement takes the old file's place, so it never counts as an extra one.
+      const room = replaceKey ? 1 : service.max_files - files.length;
       if (picked.length > room) toast.show(`You can add up to ${service.max_files} file${service.max_files === 1 ? '' : 's'}`, 'info');
       const accepted = picked.slice(0, Math.max(0, room));
       const entries: DraftFile[] = accepted.map((p) => ({
@@ -193,14 +189,21 @@ export default function ServiceScreen() {
         status: p.size > MAX_MB * 1024 * 1024 ? 'error' : 'uploading',
         error: p.size > MAX_MB * 1024 * 1024 ? `Larger than ${MAX_MB} MB` : undefined,
       }));
-      setFiles((f) => [...f, ...entries]);
+      setFiles((f) => (replaceKey ? f.flatMap((x) => (x.key === replaceKey ? entries : [x])) : [...f, ...entries]));
       entries
         .filter((e) => e.status === 'uploading')
         .forEach((entry) => {
           const update = (patch: Partial<DraftFile>) => setFiles((list) => list.map((f) => (f.key === entry.key ? { ...f, ...patch } : f)));
-          uploadFile(entry, entry.mimeType === 'application/pdf' ? 'document' : 'image', (p) => update({ progress: p }))
+          uploadFile(entry, isImage(entry.mimeType) ? 'image' : 'document', (p) => update({ progress: p }))
             .then((rec) => {
-              update({ status: 'done', progress: 1, uploadId: rec.id, pageCount: rec.page_count });
+              update({
+                status: 'done',
+                progress: 1,
+                uploadId: rec.id,
+                pageCount: rec.page_count,
+                previewToken: rec.preview_token,
+                size: rec.size_bytes ?? entry.size,
+              });
               haptic.stepper();
             })
             .catch((e: unknown) => {
@@ -212,15 +215,22 @@ export default function ServiceScreen() {
     [files.length, service, toast]
   );
 
-  async function pickDocuments() {
-    const res = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', multiple: true, copyToCacheDirectory: true });
+  async function pickDocuments(replaceKey?: string) {
+    const res = await DocumentPicker.getDocumentAsync({
+      type: acceptsWord ? [PDF_TYPE, ...WORD_TYPES] : PDF_TYPE,
+      multiple: !replaceKey,
+      copyToCacheDirectory: true,
+    });
     if (res.canceled) return;
-    startUpload(res.assets.map((a) => ({ uri: a.uri, name: a.name, mimeType: a.mimeType ?? 'application/pdf', size: a.size ?? 0 })));
+    startUpload(
+      res.assets.map((a) => ({ uri: a.uri, name: a.name, mimeType: fileType(a.name, a.mimeType, PDF_TYPE), size: a.size ?? 1 })),
+      replaceKey
+    );
   }
 
-  async function pickImages(fromCamera = false) {
+  async function pickImages(fromCamera = false, replaceKey?: string) {
     if (!service) return;
-    const room = service.max_files - files.length;
+    const room = replaceKey ? 1 : service.max_files - files.length;
     if (fromCamera) {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (!perm.granted) {
@@ -241,15 +251,16 @@ export default function ServiceScreen() {
     startUpload(
       res.assets.map((a, i) => {
         const name = a.fileName ?? `photo-${Date.now()}-${i}.jpg`;
-        return { uri: a.uri, name, mimeType: guessImageType(name, a.mimeType), size: a.fileSize ?? 1 };
-      })
+        // The picker re-saves edited and compressed photos, so its own type beats the original name.
+        return { uri: a.uri, name, mimeType: a.mimeType?.startsWith('image/') ? fileType('', a.mimeType, 'image/jpeg') : fileType(name, null, 'image/jpeg'), size: a.fileSize ?? 1 };
+      }),
+      replaceKey
     );
   }
 
-  function retry(file: DraftFile) {
-    setFiles((list) => list.filter((f) => f.key !== file.key));
-    startUpload([{ uri: file.uri, name: file.name, mimeType: file.mimeType, size: file.size }]);
-  }
+  const removeFile = (file: DraftFile) => setFiles((list) => list.filter((f) => f.key !== file.key));
+  const retry = (file: DraftFile) => startUpload([{ uri: file.uri, name: file.name, mimeType: file.mimeType, size: file.size }], file.key);
+  const replaceFile = (file: DraftFile) => void (isImage(file.mimeType) ? pickImages(false, file.key) : pickDocuments(file.key));
 
   function proceed() {
     if (!service || !quote) return;
@@ -257,7 +268,7 @@ export default function ServiceScreen() {
     router.push('/checkout');
   }
 
-  const v = visualFor(String(slug));
+  const v = visualFor(String(slug), Palette);
   const HeroIcon = v.icon;
   const canContinue = !blocked && Boolean(quote) && !uploading && !quoting && !quoteError && (!needsFiles || doneFiles.length > 0);
 
@@ -319,7 +330,9 @@ export default function ServiceScreen() {
                 </View>
                 <Text style={[styles.dropTitle, { color: v.ink }]}>
                   {service.upload_kind === 'pdf'
-                    ? 'Upload your PDF'
+                    ? acceptsWord
+                      ? 'Upload your document'
+                      : 'Upload your PDF'
                     : service.upload_kind === 'any'
                       ? preferImages
                         ? service.max_files === 1 ? 'Add your design' : 'Add your designs'
@@ -332,7 +345,7 @@ export default function ServiceScreen() {
                 </Text>
                 <View style={styles.dropCta}>
                   <Upload size={16} color={Palette.ctaText} strokeWidth={2.6} />
-                  <Text style={styles.dropCtaText}>{preferImages ? 'Choose from gallery' : 'Upload PDF'}</Text>
+                  <Text style={styles.dropCtaText}>{preferImages ? 'Choose from gallery' : acceptsWord ? 'Upload PDF or Word' : 'Upload PDF'}</Text>
                 </View>
                 </PressableScale>
                 {acceptsImages ? (
@@ -341,7 +354,7 @@ export default function ServiceScreen() {
                       preferImages ? (
                         <PressableScale onPress={() => void pickDocuments()} style={styles.cameraLink}>
                           <FileText size={15} color={v.ink} />
-                          <Text style={[styles.cameraText, { color: v.ink }]}>Upload PDF</Text>
+                          <Text style={[styles.cameraText, { color: v.ink }]}>{acceptsWord ? 'PDF or Word' : 'Upload PDF'}</Text>
                         </PressableScale>
                       ) : (
                         <PressableScale onPress={() => void pickImages()} style={styles.cameraLink}>
@@ -362,86 +375,24 @@ export default function ServiceScreen() {
                 <CardLabel right={totalPages > 0 ? <Text style={[styles.pagesChip, Typography.tabularNums]}>{totalPages} {totalPages === 1 ? 'page' : 'pages'}</Text> : undefined}>
                   {`${service.upload_kind === 'pdf' ? 'Your documents' : service.upload_kind === 'any' ? 'Your files' : 'Your photos'} · ${files.length} of ${service.max_files}`}
                 </CardLabel>
-                {service.upload_kind !== 'image' ? (
-                  files.map((f) => (
-                    <Animated.View key={f.key} entering={FadeInDown.springify()} exiting={FadeOut} layout={LinearTransition.springify()} style={styles.fileRow}>
-                      <View style={[styles.fileIcon, f.status === 'error' && { backgroundColor: Palette.errorSoft }]}>
-                        {f.mimeType.startsWith('image/') && f.status !== 'error' ? (
-                          // A thumbnail tells designs apart far better than a filename.
-                          <Image source={{ uri: f.uri }} style={styles.fileThumb} contentFit="cover" accessibilityIgnoresInvertColors />
-                        ) : f.mimeType.startsWith('image/') ? (
-                          <ImageIcon size={20} color={Palette.error} />
-                        ) : (
-                          <FileText size={20} color={f.status === 'error' ? Palette.error : Palette.primary} />
-                        )}
-                      </View>
-                      <View style={styles.flex}>
-                        <Text style={styles.fileName} numberOfLines={1}>{f.name}</Text>
-                        {f.status === 'uploading' ? (
-                          <ProgressBar progress={f.progress} />
-                        ) : f.status === 'error' ? (
-                          <Text style={styles.fileError}>{f.error}</Text>
-                        ) : (
-                          <Text style={[styles.fileMeta, Typography.tabularNums]}>
-                            {f.pageCount ? `${f.pageCount} page${f.pageCount === 1 ? '' : 's'} · ` : ''}
-                            {(f.size / 1048576).toFixed(1)} MB
-                          </Text>
-                        )}
-                      </View>
-                      {f.status === 'uploading' ? (
-                        <Text style={[styles.pct, Typography.tabularNums]}>{Math.round(f.progress * 100)}%</Text>
-                      ) : f.status === 'done' ? (
-                        <Animated.View entering={FadeIn}><CircleCheck size={20} color={Palette.slaSuccess} /></Animated.View>
-                      ) : (
-                        <PressableScale accessibilityLabel={`Retry ${f.name}`} onPress={() => retry(f)} style={styles.iconBtn} hitSlop={Space.xs + 1}>
-                          <RotateCw size={16} color={Palette.primary} />
-                        </PressableScale>
-                      )}
-                      <PressableScale accessibilityLabel={`Remove ${f.name}`} onPress={() => setFiles((l) => l.filter((x) => x.key !== f.key))} style={styles.iconBtn} hitSlop={Space.xs + 1}>
-                        <X size={16} color={Palette.textMuted} />
-                      </PressableScale>
-                    </Animated.View>
-                  ))
-                ) : (
-                  <View style={styles.thumbs}>
-                    {files.map((f) => (
-                      <Animated.View key={f.key} entering={FadeIn.springify()} exiting={FadeOut} layout={LinearTransition.springify()} style={styles.thumb}>
-                        <Image source={{ uri: f.uri }} style={styles.thumbImg} contentFit="cover" />
-                        {f.status !== 'done' ? (
-                          <View style={[styles.thumbOverlay, f.status === 'error' && { backgroundColor: Palette.errorSoft }]}>
-                            {f.status === 'uploading' ? (
-                              <Text style={[styles.thumbPct, Typography.tabularNums]}>{Math.round(f.progress * 100)}%</Text>
-                            ) : (
-                              <PressableScale onPress={() => retry(f)} accessibilityLabel="Retry upload" hitSlop={Space.md}>
-                                <RotateCw size={20} color={Palette.error} />
-                              </PressableScale>
-                            )}
-                          </View>
-                        ) : null}
-                        <PressableScale accessibilityLabel="Remove photo" onPress={() => setFiles((l) => l.filter((x) => x.key !== f.key))} style={styles.thumbRemove} hitSlop={Space.md}>
-                          <X size={12} color={Palette.textInverse} strokeWidth={3} />
-                        </PressableScale>
-                      </Animated.View>
-                    ))}
-                  </View>
-                )}
+                <UploadedFiles files={files} onPreview={(f) => setPreviewKey(f.key)} onReplace={replaceFile} onRemove={removeFile} onRetry={retry} />
                 {files.length < service.max_files ? (
                   <View style={styles.addRow}>
                     {acceptsPdf ? (
                       <PressableScale onPress={() => void pickDocuments()} style={styles.addMore}>
-                        <Plus size={16} color={Palette.primary} strokeWidth={2.6} />
-                        <Text style={styles.addMoreText}>{service.upload_kind === 'any' ? 'PDF' : 'Add another PDF'}</Text>
+                        <Plus size={16} color={Palette.primaryInk} strokeWidth={2.6} />
+                        <Text style={styles.addMoreText}>{service.upload_kind === 'any' ? (acceptsWord ? 'PDF or Word' : 'PDF') : 'Add another file'}</Text>
                       </PressableScale>
                     ) : null}
                     {acceptsImages ? (
                       <PressableScale onPress={() => void pickImages()} style={styles.addMore}>
-                        <ImagePlus size={16} color={Palette.primary} />
+                        <ImagePlus size={16} color={Palette.primaryInk} />
                         <Text style={styles.addMoreText}>{service.upload_kind === 'any' ? 'Photos' : 'Add photos'}</Text>
                       </PressableScale>
                     ) : null}
                     {acceptsImages ? (
                       <PressableScale onPress={() => void pickImages(true)} style={styles.addMore}>
-                        <Camera size={16} color={Palette.primary} />
+                        <Camera size={16} color={Palette.primaryInk} />
                         <Text style={styles.addMoreText}>Camera</Text>
                       </PressableScale>
                     ) : null}
@@ -456,7 +407,7 @@ export default function ServiceScreen() {
             <Animated.View entering={FadeInDown.delay(Motion.staggerMs / 2).springify()}>
               <Card style={styles.rateCard}>
                 <View style={styles.rateHead}>
-                  <IndianRupee size={14} color={Palette.primary} strokeWidth={2.6} />
+                  <IndianRupee size={14} color={Palette.primaryInk} strokeWidth={2.6} />
                   <Text style={styles.optionLabel}>Prices</Text>
                 </View>
                 <View style={styles.rateGrid}>
@@ -517,7 +468,7 @@ export default function ServiceScreen() {
 
           {quote && quote.free_delivery_above && quote.delivery_fee > 0 ? (
             <Animated.View entering={FadeIn} style={styles.freeHint}>
-              <Truck size={16} color={Palette.primary} />
+              <Truck size={16} color={Palette.primaryInk} />
               <Text style={styles.freeHintText}>
                 Add <Text style={[styles.strong, Typography.tabularNums]}>{rupees(quote.free_delivery_above - quote.subtotal)}</Text> more for free delivery
               </Text>
@@ -562,12 +513,13 @@ export default function ServiceScreen() {
           />
         </StickyBar>
       ) : null}
+      <FilePreviewModal file={files.find((f) => f.key === previewKey) ?? null} files={files} onClose={() => setPreviewKey(null)} />
       <AddressPickerSheet visible={addressSheet} onClose={() => setAddressSheet(false)} />
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette, Elevation }) => StyleSheet.create({
   againNote: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -598,26 +550,10 @@ const styles = StyleSheet.create({
   pickupTitle: { ...Typography.cardTitle },
   pickupText: { ...Typography.caption, color: Palette.textSecondary, fontFamily: Fonts.medium, marginTop: Space.xxs },
   filesCard: { gap: Space.md },
-  pagesChip: { ...Typography.caption, color: Palette.primary, backgroundColor: Palette.primarySoft, paddingHorizontal: Space.sm, paddingVertical: Space.xxs, borderRadius: Radii.pill, overflow: 'hidden' },
-  fileRow: { flexDirection: 'row', alignItems: 'center', gap: Space.md },
-  fileIcon: { width: 42, height: 42, borderRadius: Radii.sm, backgroundColor: Palette.primarySoft, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  fileThumb: { width: '100%', height: '100%' },
-  fileName: { ...Typography.body, fontFamily: Fonts.bold, color: Palette.textPrimary },
-  fileMeta: { ...Typography.caption, color: Palette.textMuted, fontFamily: Fonts.medium, marginTop: Space.xxs },
-  fileError: { ...Typography.caption, color: Palette.error, marginTop: Space.xxs },
-  pct: { ...Typography.caption, color: Palette.primaryBright, minWidth: 38, textAlign: 'right' },
-  iconBtn: { width: 34, height: 34, borderRadius: Radii.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: Palette.canvas },
-  progressTrack: { height: 5, borderRadius: Radii.pill, backgroundColor: Palette.surfaceSubtle, marginTop: Space.xs + 2, overflow: 'hidden' },
-  progressFill: { height: 5, borderRadius: Radii.pill, backgroundColor: Palette.primaryBright },
-  thumbs: { flexDirection: 'row', flexWrap: 'wrap', gap: Space.sm },
-  thumb: { width: 84, height: 84, borderRadius: Radii.md, overflow: 'hidden', backgroundColor: Palette.surfaceSubtle },
-  thumbImg: { width: '100%', height: '100%' },
-  thumbOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: Palette.scrim, alignItems: 'center', justifyContent: 'center' },
-  thumbPct: { ...Typography.cardTitle, color: Palette.textInverse },
-  thumbRemove: { position: 'absolute', top: Space.xs, right: Space.xs, width: 22, height: 22, borderRadius: Radii.pill, backgroundColor: Palette.scrim, alignItems: 'center', justifyContent: 'center' },
-  addRow: { flexDirection: 'row', gap: Space.sm },
-  addMore: { flexDirection: 'row', alignItems: 'center', gap: Space.xs, minHeight: 40, paddingHorizontal: Space.md, borderRadius: Radii.sm, backgroundColor: Palette.primarySoft, alignSelf: 'flex-start' },
-  addMoreText: { ...Typography.caption, color: Palette.primary, fontFamily: Fonts.extrabold },
+  pagesChip: { ...Typography.caption, color: Palette.primaryInk, backgroundColor: Palette.primarySoft, paddingHorizontal: Space.sm, paddingVertical: Space.xxs, borderRadius: Radii.pill, overflow: 'hidden' },
+  addRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Space.sm },
+  addMore: { flexDirection: 'row', alignItems: 'center', gap: Space.xs, minHeight: Layout.minTouchTarget, paddingHorizontal: Space.md, borderRadius: Radii.sm, backgroundColor: Palette.primarySoft, alignSelf: 'flex-start' },
+  addMoreText: { ...Typography.caption, color: Palette.primaryInk, fontFamily: Fonts.extrabold },
   optionCard: { gap: Space.md },
   optionLabel: { ...Typography.cardTitle, color: Palette.textPrimary },
   optionHint: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textMuted },
@@ -631,11 +567,11 @@ const styles = StyleSheet.create({
   rateValue: { ...Typography.bodyStrong, color: Palette.textPrimary },
   notes: { minHeight: 72, textAlignVertical: 'top' },
   freeHint: { flexDirection: 'row', alignItems: 'center', gap: Space.sm, backgroundColor: Palette.primarySoft, padding: Space.md, borderRadius: Radii.md },
-  freeHintText: { ...Typography.caption, color: Palette.primary, fontFamily: Fonts.semibold, flex: 1 },
+  freeHintText: { ...Typography.caption, color: Palette.primaryInk, fontFamily: Fonts.semibold, flex: 1 },
   strong: { fontFamily: Fonts.extrabold },
   barPrice: { flex: 1 },
   barTotal: { color: Palette.textPrimary },
   barSummary: { ...Typography.caption, color: Palette.textMuted, fontFamily: Fonts.medium },
   barEmpty: { ...Typography.cardTitle, color: Palette.textPrimary },
   barBtn: { minWidth: 150 },
-});
+}));

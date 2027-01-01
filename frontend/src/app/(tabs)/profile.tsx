@@ -24,14 +24,18 @@ import { Button } from '@/components/ui/Button';
 import { ChipList, EmptyState } from '@/components/ui/Common';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { TextField } from '@/components/ui/TextField';
-import { Elevation, Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { ThemeSelector } from '@/components/ui/ThemeSelector';
+import { Fonts, Layout, Motion, Radii, Space, Typography } from '@/constants/designTokens';
 import { useAuth } from '@/context/AuthContext';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 import { useToast } from '@/context/ToastContext';
 import { initials } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
 import { api } from '@/services/api';
 
 function Row({ icon: Icon, title, subtitle, onPress, danger, index }: { icon: LucideIcon; title: string; subtitle?: string; onPress: () => void; danger?: boolean; index: number }) {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   return (
     <Animated.View entering={FadeInDown.delay(120 + index * Motion.staggerMs).springify()}>
       <PressableScale onPress={onPress} style={styles.row} scaleTo={0.98} accessibilityLabel={title}>
@@ -49,6 +53,8 @@ function Row({ icon: Icon, title, subtitle, onPress, danger, index }: { icon: Lu
 }
 
 export default function ProfileScreen() {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   const { user, status, signOut, setUser } = useAuth();
   const toast = useToast();
   const [addressCount, setAddressCount] = useState<number | null>(null);
@@ -79,6 +85,9 @@ export default function ProfileScreen() {
           onAction={() => router.push({ pathname: '/auth', params: { next: 'back' } })}
           style={styles.guest}
         />
+        <View style={styles.guestTheme}>
+          <ThemeSelector />
+        </View>
       </SafeAreaView>
     );
   }
@@ -130,7 +139,7 @@ export default function ProfileScreen() {
               </Text>
             </View>
             <PressableScale accessibilityLabel="Edit profile" onPress={openEdit} style={styles.editBtn} hitSlop={Space.xs}>
-              <Pencil size={14} color={Palette.primary} strokeWidth={2.6} />
+              <Pencil size={14} color={Palette.primaryInk} strokeWidth={2.6} />
               <Text style={styles.editText}>Edit</Text>
             </PressableScale>
           </View>
@@ -163,8 +172,11 @@ export default function ProfileScreen() {
           />
           <Row index={3} icon={ShieldCheck} title="Privacy" subtitle="How we handle your files and payments" onPress={() => setPrivacyOpen(true)} />
         </View>
+        <Animated.View entering={FadeInDown.delay(120 + 4 * Motion.staggerMs).springify()}>
+          <ThemeSelector />
+        </Animated.View>
         <View style={styles.group}>
-          <Row index={4} icon={CircleHelp} title="Help & support" subtitle="FAQs, WhatsApp and call" onPress={() => router.push('/help')} />
+          <Row index={4} icon={CircleHelp} title="Help & support" subtitle="FAQs, WhatsApp and email" onPress={() => router.push('/help')} />
         </View>
         <View style={styles.group}>
           <Row index={5} icon={LogOut} title="Sign out" danger onPress={() => setConfirmOut(true)} />
@@ -216,17 +228,18 @@ export default function ProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette, Elevation }) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: Palette.canvas },
   flex: { flex: 1 },
   guest: { flex: 1, justifyContent: 'center' },
+  guestTheme: { paddingHorizontal: Layout.screenPadding, paddingBottom: Layout.tabBarHeight + Space.section + Space.xl },
   content: { padding: Layout.screenPadding, paddingBottom: Layout.tabBarHeight + Space.section + Space.xl, gap: Space.lg },
   hero: { backgroundColor: Palette.surface, borderRadius: Radii.lg, padding: Space.lg, gap: Space.sm, ...Elevation.card },
   heroTop: { flexDirection: 'row', alignItems: 'center', gap: Space.md },
   avatar: { width: 56, height: 56, borderRadius: Radii.pill, backgroundColor: Palette.primarySoft, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { ...Typography.title, color: Palette.primary },
+  avatarText: { ...Typography.title, color: Palette.primaryInk },
   editBtn: { flexDirection: 'row', alignItems: 'center', gap: Space.xs, backgroundColor: Palette.primarySoft, paddingHorizontal: Space.md, minHeight: 36, borderRadius: Radii.pill },
-  editText: { ...Typography.label, color: Palette.primary, fontFamily: Fonts.bold },
+  editText: { ...Typography.label, color: Palette.primaryInk, fontFamily: Fonts.bold },
   name: { ...Typography.title, color: Palette.textPrimary },
   heroDivider: { height: 1, backgroundColor: Palette.border, marginVertical: Space.xs },
   infoRow: { flexDirection: 'row', alignItems: 'center', gap: Space.sm, minHeight: Space.xxl },
@@ -240,4 +253,4 @@ const styles = StyleSheet.create({
   version: { ...Typography.caption, color: Palette.textMuted, textAlign: 'center' },
   confirmRow: { flexDirection: 'row', gap: Space.md },
   privacyRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Space.md },
-});
+}));

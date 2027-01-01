@@ -15,13 +15,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/ui/Button';
 import { PressableScale } from '@/components/ui/PressableScale';
-import { Elevation, Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Fonts, Layout, Motion, Radii, Space, Typography } from '@/constants/designTokens';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 import { ORDER_STATUS, type OrderStatus } from '@/lib/format';
 
 type IconType = ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
 
 /** Pulsing dot used for the "24-HR SLA ACTIVE" indicator. */
-export function PulseDot({ color = Palette.slaSuccess, size = 8 }: { color?: string; size?: number }) {
+export function PulseDot({ color: override, size = 8 }: { color?: string; size?: number }) {
+  const { Palette } = useTheme();
+  const color = override ?? Palette.slaSuccess;
   const pulse = useSharedValue(0);
   useEffect(() => {
     pulse.set(
@@ -46,11 +49,13 @@ export function PulseDot({ color = Palette.slaSuccess, size = 8 }: { color?: str
 }
 
 export function StatusBadge({ status }: { status: string }) {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   const meta = ORDER_STATUS[status as OrderStatus] ?? ORDER_STATUS.awaiting_payment;
   return (
-    <View style={[styles.badge, { backgroundColor: meta.soft }]}>
-      <View style={[styles.badgeDot, { backgroundColor: meta.color }]} />
-      <Text style={[styles.badgeText, { color: meta.color }]}>{meta.label}</Text>
+    <View style={[styles.badge, { backgroundColor: Palette[meta.soft] }]}>
+      <View style={[styles.badgeDot, { backgroundColor: Palette[meta.color] }]} />
+      <Text style={[styles.badgeText, { color: Palette[meta.color] }]}>{meta.label}</Text>
     </View>
   );
 }
@@ -66,6 +71,8 @@ export function ScreenHeader({
   right?: ReactNode;
   onBack?: () => void;
 }) {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   return (
     <View style={styles.header}>
       <PressableScale
@@ -105,6 +112,8 @@ export function EmptyState({
   onAction?: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   return (
     <Animated.View entering={FadeInDown.springify()} style={[styles.empty, style]}>
       <View style={styles.emptyIcon}>
@@ -138,6 +147,8 @@ export function ErrorState({
   retryLabel?: string;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   return (
     <Animated.View entering={FadeIn.duration(Motion.fastTransitionMs)} style={[styles.card, styles.errorState, style]} accessibilityRole="alert">
       <View style={styles.errorIcon}>
@@ -150,7 +161,7 @@ export function ErrorState({
           label={retryLabel}
           variant="ghost"
           size="md"
-          icon={<RefreshCw size={16} color={Palette.primary} strokeWidth={2.4} />}
+          icon={<RefreshCw size={16} color={Palette.primaryInk} strokeWidth={2.4} />}
           onPress={onRetry}
           style={styles.errorAction}
         />
@@ -161,6 +172,7 @@ export function ErrorState({
 
 /** Inline error the user must act on (wrong code, bad password). Announced to screen readers. */
 export function ErrorNote({ message }: { message: string }) {
+  const styles = useStyles();
   if (!message) return null;
   return (
     <Animated.View entering={FadeIn.duration(Motion.fastTransitionMs)} style={styles.errorBox} accessibilityRole="alert" accessibilityLiveRegion="polite">
@@ -170,6 +182,7 @@ export function ErrorNote({ message }: { message: string }) {
 }
 
 export function SectionTitle({ title, action }: { title: string; action?: ReactNode }) {
+  const styles = useStyles();
   return (
     <View style={styles.sectionRow}>
       <Text style={styles.sectionTitle} accessibilityRole="header">
@@ -182,11 +195,13 @@ export function SectionTitle({ title, action }: { title: string; action?: ReactN
 
 /** White card: the one surface style for every card in the app (1px border, faint shadow). */
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const styles = useStyles();
   return <View style={[styles.card, style]}>{children}</View>;
 }
 
 /** Quiet sentence-case heading at the top of a card ("Deliver to", "Bill details"). */
 export function CardLabel({ children, right }: { children: string; right?: ReactNode }) {
+  const styles = useStyles();
   if (!right) return <Text style={styles.cardLabel}>{children}</Text>;
   return (
     <View style={styles.cardLabelRow}>
@@ -198,6 +213,7 @@ export function CardLabel({ children, right }: { children: string; right?: React
 
 /** Small indigo chips for chosen print options ("Colour", "Double-sided", "2 copies"). */
 export function ChipList({ labels }: { labels: string[] }) {
+  const styles = useStyles();
   if (!labels.length) return null;
   return (
     <View style={styles.chips}>
@@ -215,11 +231,12 @@ export function ChipList({ labels }: { labels: string[] }) {
  * in the thumb zone. Screens pad their scroll content by `Layout.stickyCheckoutBarHeight`.
  */
 export function StickyBar({ children }: { children: ReactNode }) {
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   return <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, Space.md) }]}>{children}</View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette, Elevation }) => StyleSheet.create({
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -298,7 +315,7 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Space.xs },
   chip: {
     ...Typography.caption,
-    color: Palette.primary,
+    color: Palette.primaryInk,
     backgroundColor: Palette.primarySoft,
     paddingHorizontal: Space.sm + 2,
     paddingVertical: Space.xs,
@@ -319,4 +336,4 @@ const styles = StyleSheet.create({
     backgroundColor: Palette.surface,
     ...Elevation.stickyBar,
   },
-});
+}));

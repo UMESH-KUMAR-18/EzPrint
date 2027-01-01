@@ -6,8 +6,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { TileRows } from '@/components/home/ServiceGrid';
 import { EmptyState, ErrorState } from '@/components/ui/Common';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { Layout, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Layout, Radii, Space, Typography } from '@/constants/designTokens';
 import { groupOf, SERVICE_GROUPS } from '@/constants/services';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 import { api, cachedServices, type Service } from '@/services/api';
 
 function matches(service: Service, query: string): boolean {
@@ -21,6 +22,7 @@ function matches(service: Service, query: string): boolean {
 }
 
 function GridSkeleton({ columns }: { columns: number }) {
+  const styles = useStyles();
   return (
     <View style={styles.rows}>
       {[0, 1, 2].map((r) => (
@@ -39,6 +41,8 @@ function GridSkeleton({ columns }: { columns: number }) {
  * grouped by section and searchable, so the home dashboard can stay short however many we add.
  */
 export default function ServicesScreen() {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   const { width } = useWindowDimensions();
   const columns = width >= 600 ? 4 : 3;
   const [services, setServices] = useState<Service[]>(() => cachedServices() ?? []);
@@ -132,7 +136,7 @@ export default function ServicesScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
         stickyHeaderIndices={[1]}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={Palette.primary} colors={[Palette.primary]} />}>
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={Palette.primaryInk} colors={[Palette.primaryInk]} />}>
         <View style={styles.header}>
           <Text style={styles.title} accessibilityRole="header">
             All services
@@ -167,7 +171,7 @@ export default function ServicesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette }) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: Palette.canvas },
   content: { paddingBottom: Layout.tabBarHeight + Space.section + Space.xl },
   header: { paddingHorizontal: Layout.screenPadding, paddingTop: Space.md },
@@ -193,4 +197,4 @@ const styles = StyleSheet.create({
   rows: { gap: Space.md },
   row: { flexDirection: 'row', gap: Space.md },
   cell: { flex: 1 },
-});
+}));

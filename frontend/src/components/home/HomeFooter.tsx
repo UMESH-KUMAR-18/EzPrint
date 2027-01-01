@@ -6,7 +6,8 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { LogoTile } from '@/components/ui/BrandLogo';
 import { PressableScale } from '@/components/ui/PressableScale';
-import { Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Fonts, Layout, Motion, Radii, Space, Typography } from '@/constants/designTokens';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 import type { Service } from '@/services/api';
 
 /** The cheapest "from" price the server reports across services, shown exactly as written. */
@@ -28,6 +29,8 @@ type TrustItem = { icon: LucideIcon; title: string; text: string };
  * live cheapest rate from the server.
  */
 export function TrustStrip({ services }: { services: Service[] }) {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   const from = cheapestFrom(services);
   const items: TrustItem[] = [
     { icon: ShieldCheck, title: 'Safe & secure', text: 'Files deleted after delivery' },
@@ -56,6 +59,8 @@ export function TrustStrip({ services }: { services: Service[] }) {
 
 /** Big, quiet sign-off at the very end of home, then the brand and a way to reach us. */
 export function Signoff() {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   return (
     <View style={styles.signoff}>
       <Text style={styles.jumbo} numberOfLines={1} adjustsFontSizeToFit>
@@ -80,7 +85,7 @@ export function Signoff() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette }) => StyleSheet.create({
   strip: {
     flexDirection: 'row',
     backgroundColor: Palette.surface,
@@ -113,4 +118,4 @@ const styles = StyleSheet.create({
   brand: { ...Typography.title, color: Palette.watermark },
   help: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: Space.xxs, minHeight: Layout.minTouchTarget, marginTop: Space.xs },
   helpText: { ...Typography.label, fontFamily: Fonts.bold, color: Palette.primaryBright },
-});
+}));

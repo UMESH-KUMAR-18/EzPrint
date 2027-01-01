@@ -86,6 +86,8 @@ export interface AppConfig {
   support_phone: string | null;
   support_hours: string | null;
   max_upload_mb: number;
+  /** The server can turn Word files into printable PDFs. Older servers leave this out. */
+  accepts_word?: boolean;
   /** The shop: where the map opens when the customer's location is off. */
   map_center: { latitude: number; longitude: number } | null;
 }
@@ -129,6 +131,8 @@ export interface UploadRecord {
   size_bytes: number | null;
   page_count: number | null;
   status: string;
+  /** Documents only: opens real page pictures (see `previewPageUrl`). Expires after a while. */
+  preview_token?: string | null;
 }
 
 /** Can we deliver to a point right now? Mirrors the backend's DeliveryCheckOut. */
@@ -380,6 +384,17 @@ export async function uploadFile(
   });
   onProgress(1);
   return request<UploadRecord>(`/uploads/${presigned.upload.id}/complete`, { method: 'POST' });
+}
+
+/** A picture of one real page (1-based) of an uploaded document, drawn by our own server. */
+export function previewPageUrl(token: string, page: number, size: 'thumb' | 'page'): string {
+  return `${getApiBaseUrl()}/uploads/preview/${token}?page=${page}&width=${size === 'thumb' ? 360 : 1440}`;
+}
+
+/** Preview links expire for privacy; the file's owner can ask for a fresh one. */
+export async function renewPreview(uploadId: string): Promise<string | null> {
+  const record = await request<UploadRecord>(`/uploads/${uploadId}/complete`, { method: 'POST' });
+  return record.preview_token ?? null;
 }
 
 // Backwards-compatible helpers ------------------------------------------------------

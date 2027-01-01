@@ -54,8 +54,9 @@ import { Button } from '@/components/ui/Button';
 import { ErrorNote } from '@/components/ui/Common';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { TextField } from '@/components/ui/TextField';
-import { Elevation, Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Fonts, Layout, LightPalette, Motion, Radii, Space, Typography } from '@/constants/designTokens';
 import { useAuth } from '@/context/AuthContext';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 import { useToast } from '@/context/ToastContext';
 import { haptic } from '@/lib/haptics';
 import {
@@ -98,6 +99,7 @@ function heroSizeFor(height: number): HeroSize {
 /* ----------------------------------------------------------------------------------- pieces */
 
 function GoogleLogo({ size = 20 }: { size?: number }) {
+  const { Palette } = useTheme();
   return (
     <Svg width={size} height={size} viewBox="0 0 48 48">
       <Path fill={Palette.googleYellow} d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
@@ -109,6 +111,7 @@ function GoogleLogo({ size = 20 }: { size?: number }) {
 }
 
 function BrandMark() {
+  const styles = useStyles();
   return (
     <View style={styles.brandRow}>
       <LogoTile size={34} />
@@ -132,6 +135,7 @@ function Floating({ delay, style, children }: { delay: number; style: object; ch
 }
 
 function HeroArt() {
+  const styles = useStyles();
   return (
     <View style={styles.art} pointerEvents="none">
       <Floating delay={0} style={styles.doc}>
@@ -142,7 +146,7 @@ function HeroArt() {
         <View style={styles.docPhoto} />
       </Floating>
       <Floating delay={600} style={styles.etaChip}>
-        <Clock3 size={13} color={Palette.primary} strokeWidth={2.6} />
+        <Clock3 size={13} color={LightPalette.primary} strokeWidth={2.6} />
         <Text style={[styles.etaText, Typography.tabularNums]}>24h</Text>
       </Floating>
     </View>
@@ -156,6 +160,8 @@ const TRUST = [
 ] as const;
 
 function Hero({ size }: { size: HeroSize }) {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   if (size === 'none') return null;
   if (size === 'logo') {
     return (
@@ -195,6 +201,8 @@ function Hero({ size }: { size: HeroSize }) {
 }
 
 function StepHeader({ title, subtitle, onBack, progress }: { title: string; subtitle?: React.ReactNode; onBack?: () => void; progress?: [number, number] }) {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   return (
     <View style={styles.stepHeader}>
       {onBack || progress ? (
@@ -227,6 +235,8 @@ function StepHeader({ title, subtitle, onBack, progress }: { title: string; subt
 }
 
 function EmailChip({ email, onChange }: { email: string; onChange: () => void }) {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   return (
     <View style={styles.emailChip}>
       <Mail size={16} color={Palette.textMuted} />
@@ -244,6 +254,8 @@ function EmailChip({ email, onChange }: { email: string; onChange: () => void })
 /* ----------------------------------------------------------------------------------- screen */
 
 export default function AuthScreen() {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   const { signIn } = useAuth();
   const toast = useToast();
   const insets = useSafeAreaInsets();
@@ -788,7 +800,7 @@ export default function AuthScreen() {
   return (
     <View style={styles.root}>
       <StatusBar style="light" />
-      <LinearGradient colors={[Palette.primary, Palette.primaryDeep]} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={[LightPalette.primary, LightPalette.primaryDeep]} style={StyleSheet.absoluteFill} />
       <View style={[styles.glow, styles.glowA]} pointerEvents="none" />
       <View style={[styles.glow, styles.glowB]} pointerEvents="none" />
 
@@ -826,8 +838,8 @@ export default function AuthScreen() {
 
 /* ----------------------------------------------------------------------------------- styles */
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: Palette.primary },
+const useStyles = createStyles(({ Palette, Elevation }) => StyleSheet.create({
+  root: { flex: 1, backgroundColor: LightPalette.primary },
   flex: { flex: 1 },
   center: { textAlign: 'center' },
   glow: { position: 'absolute', borderRadius: Radii.pill, backgroundColor: Palette.heroGlow },
@@ -870,16 +882,16 @@ const styles = StyleSheet.create({
     width: 92,
     height: 118,
     borderRadius: Radii.xs,
-    backgroundColor: Palette.surface,
+    backgroundColor: LightPalette.surface,
     padding: Space.sm + 2,
     gap: Space.xs + 1,
     transform: [{ rotate: '8deg' }],
     ...Elevation.floating,
   },
-  docHeader: { height: 7, width: '64%', borderRadius: Radii.pill, backgroundColor: Palette.primaryBright },
-  docLine: { height: 4, width: '100%', borderRadius: Radii.pill, backgroundColor: Palette.surfaceSubtle },
+  docHeader: { height: 7, width: '64%', borderRadius: Radii.pill, backgroundColor: LightPalette.primaryBright },
+  docLine: { height: 4, width: '100%', borderRadius: Radii.pill, backgroundColor: LightPalette.surfaceSubtle },
   docLineShort: { width: '58%' },
-  docPhoto: { flex: 1, marginTop: Space.xxs, borderRadius: Space.xs, backgroundColor: Palette.primarySoft },
+  docPhoto: { flex: 1, marginTop: Space.xxs, borderRadius: Space.xs, backgroundColor: LightPalette.primarySoft },
   etaChip: {
     position: 'absolute',
     left: Space.xs,
@@ -890,11 +902,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: Space.md,
     paddingVertical: Space.sm,
     borderRadius: Radii.pill,
-    backgroundColor: Palette.surface,
+    backgroundColor: LightPalette.surface,
     transform: [{ rotate: '-6deg' }],
     ...Elevation.floating,
   },
-  etaText: { ...Typography.label, fontFamily: Fonts.extrabold, color: Palette.primary },
+  etaText: { ...Typography.label, fontFamily: Fonts.extrabold, color: LightPalette.primaryInk },
 
   /* panel */
   panel: {
@@ -965,5 +977,5 @@ const styles = StyleSheet.create({
   otpFooter: { alignItems: 'center', gap: Space.sm },
 
   success: { alignItems: 'center', paddingVertical: Space.xxl, gap: Space.sm },
-  successBadge: { width: 84, height: 84, borderRadius: Radii.pill, backgroundColor: Palette.slaSuccess, alignItems: 'center', justifyContent: 'center', marginBottom: Space.md },
-});
+  successBadge: { width: 84, height: 84, borderRadius: Radii.pill, backgroundColor: Palette.slaFill, alignItems: 'center', justifyContent: 'center', marginBottom: Space.md },
+}));

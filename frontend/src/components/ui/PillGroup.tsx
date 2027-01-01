@@ -3,7 +3,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 
 import { PressableScale } from '@/components/ui/PressableScale';
-import { Fonts, Layout, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Fonts, Layout, Radii, Space, Typography } from '@/constants/designTokens';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 
 interface PillGroupProps {
   value: string;
@@ -14,6 +15,8 @@ interface PillGroupProps {
 
 /** Pill toggles instead of dropdowns (Light haptic per HapticsPolicy.pillToggle). */
 export function PillGroup({ value, onChange, options, accessibilityLabel }: PillGroupProps) {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   return (
     <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel={accessibilityLabel}>
       {options.map((option) => {
@@ -49,7 +52,7 @@ export function PillGroup({ value, onChange, options, accessibilityLabel }: Pill
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette }) => StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: Space.sm },
   pill: {
     minHeight: Layout.minTouchTarget,
@@ -74,7 +77,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   label: { ...Typography.body, fontFamily: Fonts.bold, color: Palette.textPrimary },
-  labelSelected: { color: Palette.primary },
+  labelSelected: { color: Palette.primaryInk },
   hint: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textMuted, marginTop: Space.xxs },
   hintSelected: { color: Palette.primaryBright },
-});
+}));

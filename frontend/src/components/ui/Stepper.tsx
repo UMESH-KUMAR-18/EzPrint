@@ -4,7 +4,8 @@ import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { PressableScale } from '@/components/ui/PressableScale';
-import { Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Fonts, Layout, Motion, Radii, Space, Typography } from '@/constants/designTokens';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 import { haptic } from '@/lib/haptics';
 
 interface StepperProps {
@@ -28,6 +29,8 @@ function unitWord(unit: string, value: number): string {
 
 /** `+ / −` stepper with a rolling tabular number (Selection haptic per tick, hold to repeat). */
 export function Stepper({ value, onChange, min, max, step = 1, label, unit }: StepperProps) {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   const [direction, setDirection] = useState<'up' | 'down'>('up');
   const canDec = value - step >= min;
   const canInc = value + step <= max;
@@ -89,7 +92,7 @@ export function Stepper({ value, onChange, min, max, step = 1, label, unit }: St
           onLongPress={() => startRepeat(-1)}
           onPressOut={stopRepeat}
           style={[styles.btn, !canDec && styles.btnDisabled]}>
-          <Minus size={18} color={Palette.primary} strokeWidth={2.8} />
+          <Minus size={18} color={Palette.primaryInk} strokeWidth={2.8} />
         </PressableScale>
         <View style={styles.valueBox}>
           <Animated.Text
@@ -119,7 +122,7 @@ export function Stepper({ value, onChange, min, max, step = 1, label, unit }: St
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette }) => StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Space.md },
   textCol: { flex: 1 },
   label: { ...Typography.cardTitle, color: Palette.textPrimary },
@@ -144,4 +147,4 @@ const styles = StyleSheet.create({
   valueBox: { minWidth: 64, alignItems: 'center', overflow: 'hidden' },
   value: { ...Typography.price, color: Palette.textPrimary },
   unit: { ...Typography.micro, color: Palette.textMuted, fontFamily: Fonts.semibold },
-});
+}));

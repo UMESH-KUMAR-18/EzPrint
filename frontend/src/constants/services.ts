@@ -13,7 +13,7 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 
-import { Palette } from '@/constants/designTokens';
+import type { ThemePalette } from '@/constants/designTokens';
 import type { Service } from '@/services/api';
 
 export interface ServiceVisual {
@@ -22,29 +22,37 @@ export interface ServiceVisual {
   tint: string;
 }
 
+interface VisualKeys {
+  icon: LucideIcon;
+  ink: keyof ThemePalette;
+  tint: keyof ThemePalette;
+}
+
 /** Icon + decorative accent for each service tile (colours come from designTokens only). */
-export const SERVICE_VISUALS: Record<string, ServiceVisual> = {
-  'document-printing': { icon: FileText, ink: Palette.primary, tint: Palette.primarySoft },
-  'photo-printing': { icon: ImageIcon, ink: Palette.accentPink, tint: Palette.accentPinkSoft },
-  'id-photos': { icon: SquareUser, ink: Palette.accentSky, tint: Palette.accentSkySoft },
-  polaroids: { icon: Camera, ink: Palette.accentViolet, tint: Palette.accentVioletSoft },
-  'project-binding': { icon: BookOpen, ink: Palette.accentSlate, tint: Palette.accentSlateSoft },
-  lamination: { icon: Layers, ink: Palette.primaryBright, tint: Palette.primarySoft },
-  stickers: { icon: Sticker, ink: Palette.accentFuchsia, tint: Palette.accentFuchsiaSoft },
-  menus: { icon: UtensilsCrossed, ink: Palette.accentRose, tint: Palette.accentRoseSoft },
-  labels: { icon: Tags, ink: Palette.accentSlate, tint: Palette.accentSlateSoft },
-  'qr-cards': { icon: QrCode, ink: Palette.accentCyan, tint: Palette.accentCyanSoft },
-  flyers: { icon: Megaphone, ink: Palette.accentViolet, tint: Palette.accentVioletSoft },
+const SERVICE_VISUALS: Record<string, VisualKeys> = {
+  'document-printing': { icon: FileText, ink: 'primaryInk', tint: 'primarySoft' },
+  'photo-printing': { icon: ImageIcon, ink: 'accentPink', tint: 'accentPinkSoft' },
+  'id-photos': { icon: SquareUser, ink: 'accentSky', tint: 'accentSkySoft' },
+  polaroids: { icon: Camera, ink: 'accentViolet', tint: 'accentVioletSoft' },
+  'project-binding': { icon: BookOpen, ink: 'accentSlate', tint: 'accentSlateSoft' },
+  lamination: { icon: Layers, ink: 'primaryBright', tint: 'primarySoft' },
+  stickers: { icon: Sticker, ink: 'accentFuchsia', tint: 'accentFuchsiaSoft' },
+  menus: { icon: UtensilsCrossed, ink: 'accentRose', tint: 'accentRoseSoft' },
+  labels: { icon: Tags, ink: 'accentSlate', tint: 'accentSlateSoft' },
+  'qr-cards': { icon: QrCode, ink: 'accentCyan', tint: 'accentCyanSoft' },
+  flyers: { icon: Megaphone, ink: 'accentViolet', tint: 'accentVioletSoft' },
 };
 
-export const FALLBACK_VISUAL: ServiceVisual = {
+const FALLBACK_VISUAL: VisualKeys = {
   icon: FileText,
-  ink: Palette.primary,
-  tint: Palette.primarySoft,
+  ink: 'primaryInk',
+  tint: 'primarySoft',
 };
 
-export function visualFor(slug: string): ServiceVisual {
-  return SERVICE_VISUALS[slug] ?? FALLBACK_VISUAL;
+/** A service's icon and tile colours in the active theme (pass `useTheme().Palette`). */
+export function visualFor(slug: string, palette: ThemePalette): ServiceVisual {
+  const { icon, ink, tint } = SERVICE_VISUALS[slug] ?? FALLBACK_VISUAL;
+  return { icon, ink: palette[ink], tint: palette[tint] };
 }
 
 /** Sections, in order, shared by the home dashboard and the Services tab. */

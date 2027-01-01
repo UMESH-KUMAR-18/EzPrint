@@ -3,19 +3,21 @@ import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { PressableScale } from '@/components/ui/PressableScale';
-import { Elevation, Fonts, Layout, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Fonts, Layout, Radii, Space, Typography } from '@/constants/designTokens';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 import type { Address, DeliveryCheck } from '@/services/api';
 
-const PILL = {
+const usePills = createStyles(({ Palette }) => ({
   ok: { label: '24-hr delivery', icon: CircleCheck, bg: Palette.slaSoft, fg: Palette.slaSuccess },
   outside: { label: 'Not delivering here yet', icon: MapPinOff, bg: Palette.surfaceSubtle, fg: Palette.textSecondary },
   paused: { label: 'Orders paused', icon: Clock3, bg: Palette.surfaceSubtle, fg: Palette.textSecondary },
-  no_pin: { label: 'Pin needed', icon: MapPinned, bg: Palette.primarySoft, fg: Palette.primary },
-} as const;
+  no_pin: { label: 'Pin needed', icon: MapPinned, bg: Palette.primarySoft, fg: Palette.primaryInk },
+}));
 
 /** Compact delivery status for address rows and the map picker. */
 export function DeliveryPill({ delivery }: { delivery?: DeliveryCheck | null }) {
-  const p = PILL[delivery?.reason ?? 'no_pin'];
+  const styles = useStyles();
+  const p = usePills()[delivery?.reason ?? 'no_pin'];
   const Icon = p.icon;
   return (
     <View style={[styles.pill, { backgroundColor: p.bg }]}>
@@ -44,6 +46,8 @@ export function DeliveryAlert({
   onPin?: () => void;
   compact?: boolean;
 }) {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   const Icon = ALERT_ICON[delivery.reason];
   const pinFirst = delivery.reason === 'no_pin' && Boolean(onPin);
   return (
@@ -68,7 +72,7 @@ export function DeliveryAlert({
           </PressableScale>
         ) : null}
         <PressableScale accessibilityRole="button" onPress={onChange} style={[styles.btn, pinFirst ? styles.btnQuiet : styles.btnSolid]}>
-          <RefreshCw size={15} color={pinFirst ? Palette.primary : Palette.textInverse} strokeWidth={2.6} />
+          <RefreshCw size={15} color={pinFirst ? Palette.primaryInk : Palette.textInverse} strokeWidth={2.6} />
           <Text style={pinFirst ? styles.btnQuietText : styles.btnSolidText}>Change address</Text>
         </PressableScale>
       </View>
@@ -76,7 +80,7 @@ export function DeliveryAlert({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette, Elevation }) => StyleSheet.create({
   flex: { flex: 1 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: Space.xs, alignSelf: 'flex-start', paddingHorizontal: Space.sm, paddingVertical: Space.xs, borderRadius: Radii.pill },
   pillText: { ...Typography.caption },
@@ -92,5 +96,5 @@ const styles = StyleSheet.create({
   btnSolid: { backgroundColor: Palette.primary },
   btnSolidText: { ...Typography.label, color: Palette.textInverse },
   btnQuiet: { backgroundColor: Palette.primarySoft },
-  btnQuietText: { ...Typography.label, color: Palette.primary },
-});
+  btnQuietText: { ...Typography.label, color: Palette.primaryInk },
+}));

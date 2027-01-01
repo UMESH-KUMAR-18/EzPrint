@@ -9,7 +9,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import { Motion, Palette, Radii } from '@/constants/designTokens';
+import { Motion, Radii } from '@/constants/designTokens';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 
 interface SkeletonProps {
   width?: DimensionValue;
@@ -20,6 +21,8 @@ interface SkeletonProps {
 
 /** Layout-matched shimmer block (skeletonBase → skeletonHighlight, 1300ms sweep). */
 export function Skeleton({ width = '100%', height = 14, radius = Radii.xs, style }: SkeletonProps) {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   const [layoutWidth, setLayoutWidth] = useState(0);
   const progress = useSharedValue(0);
 
@@ -51,9 +54,9 @@ export function Skeleton({ width = '100%', height = 14, radius = Radii.xs, style
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette }) => StyleSheet.create({
   base: {
     backgroundColor: Palette.skeletonBase,
     overflow: 'hidden',
   },
-});
+}));

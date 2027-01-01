@@ -2,7 +2,8 @@ import { type ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { PressableScale } from '@/components/ui/PressableScale';
-import { Elevation, Layout, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Layout, Radii, Space, Typography } from '@/constants/designTokens';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 
 type Variant = 'cta' | 'brand' | 'secondary' | 'ghost' | 'danger';
 
@@ -19,13 +20,13 @@ interface ButtonProps {
   accessibilityLabel?: string;
 }
 
-const COLORS: Record<Variant, { bg: string; fg: string; border?: string }> = {
+const useButtonColors = createStyles(({ Palette }): Record<Variant, { bg: string; fg: string; border?: string }> => ({
   cta: { bg: Palette.cta, fg: Palette.ctaText },
   brand: { bg: Palette.primary, fg: Palette.textInverse },
   secondary: { bg: Palette.surface, fg: Palette.textPrimary, border: Palette.border },
-  ghost: { bg: Palette.primarySoft, fg: Palette.primary },
+  ghost: { bg: Palette.primarySoft, fg: Palette.primaryInk },
   danger: { bg: Palette.errorSoft, fg: Palette.error },
-};
+}));
 
 export function Button({
   label,
@@ -39,7 +40,8 @@ export function Button({
   style,
   accessibilityLabel,
 }: ButtonProps) {
-  const colors = COLORS[variant];
+  const { Elevation } = useTheme();
+  const colors = useButtonColors()[variant];
   const inactive = disabled || loading;
   return (
     <PressableScale

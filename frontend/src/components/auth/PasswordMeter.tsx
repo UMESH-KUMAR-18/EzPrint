@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Radii, Space, Typography } from '@/constants/designTokens';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 
 export function passwordStrength(pw: string): { score: number; label: string } {
   let score = 0;
@@ -14,6 +15,8 @@ export function passwordStrength(pw: string): { score: number; label: string } {
 
 /** Four-bar strength meter shown under a new-password field. */
 export function PasswordMeter({ password }: { password: string }) {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   if (!password) return null;
   const { score, label } = passwordStrength(password);
   const color = score <= 1 ? Palette.error : Palette.primaryBright;
@@ -29,9 +32,9 @@ export function PasswordMeter({ password }: { password: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette }) => StyleSheet.create({
   strength: { flexDirection: 'row', alignItems: 'center', gap: Space.sm, marginTop: -Space.sm },
   bars: { flex: 1, flexDirection: 'row', gap: Space.xs },
   bar: { flex: 1, height: 4, borderRadius: Radii.pill, backgroundColor: Palette.surfaceSubtle },
   label: { ...Typography.caption, minWidth: 76, textAlign: 'right' },
-});
+}));

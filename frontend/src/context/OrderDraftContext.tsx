@@ -12,6 +12,8 @@ export interface DraftFile {
   status: 'uploading' | 'done' | 'error';
   uploadId?: string;
   pageCount?: number | null;
+  /** Opens page pictures of a document; photos are shown straight from the phone. */
+  previewToken?: string | null;
   error?: string;
 }
 

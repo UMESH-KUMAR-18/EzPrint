@@ -8,8 +8,9 @@ import { OrderCard } from '@/components/order/OrderBits';
 import { EmptyState, ErrorState } from '@/components/ui/Common';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { Elevation, Layout, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Layout, Radii, Space, Typography } from '@/constants/designTokens';
 import { useAuth } from '@/context/AuthContext';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 import { isActiveOrder } from '@/lib/format';
 import { api, type Order } from '@/services/api';
 
@@ -29,6 +30,8 @@ function matches(order: Order, filter: Filter): boolean {
 }
 
 export default function HistoryScreen() {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   const { status } = useAuth();
   const [orders, setOrders] = useState<Order[] | null>(null);
   // Only shown when there's nothing to list; a failed refresh keeps the orders already on screen.
@@ -124,8 +127,8 @@ export default function HistoryScreen() {
               refreshControl={
                 <RefreshControl
                   refreshing={refreshing}
-                  tintColor={Palette.primary}
-                  colors={[Palette.primary]}
+                  tintColor={Palette.primaryInk}
+                  colors={[Palette.primaryInk]}
                   onRefresh={async () => {
                     setRefreshing(true);
                     await load();
@@ -153,7 +156,7 @@ export default function HistoryScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette, Elevation }) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: Palette.canvas },
   flex: { flex: 1 },
   head: { paddingHorizontal: Layout.screenPadding, paddingTop: Space.lg, paddingBottom: Space.md },
@@ -178,4 +181,4 @@ const styles = StyleSheet.create({
   list: { paddingHorizontal: Layout.screenPadding, paddingBottom: Layout.tabBarHeight + Space.section + Space.xl, gap: Space.md, flexGrow: 1 },
   skeletonCard: { backgroundColor: Palette.surface, borderRadius: Radii.lg, padding: Space.lg, gap: Space.md, ...Elevation.card },
   skeletonRow: { flexDirection: 'row', gap: Space.md, alignItems: 'center' },
-});
+}));

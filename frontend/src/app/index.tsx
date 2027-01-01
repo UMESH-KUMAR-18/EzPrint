@@ -6,8 +6,9 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
 import { LogoTile } from '@/components/ui/BrandLogo';
-import { Fonts, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Fonts, LightPalette, Motion, Radii, Space, Typography } from '@/constants/designTokens';
 import { useAuth } from '@/context/AuthContext';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 import { api } from '@/services/api';
 
 /** Same size the native splash draws the logo at (splash-icon.png × imageWidth), so nothing jumps. */
@@ -21,7 +22,9 @@ const LOGO_SIZE = 84;
  *   3. Home. Guest-first (AGENTS.md §7): sign-in is asked for only at checkout.
  */
 export default function Index() {
+  const styles = useStyles();
   const { status } = useAuth();
+  const { scheme } = useTheme();
   const [brandDone, setBrandDone] = useState(false);
   const [loaderMinDone, setLoaderMinDone] = useState(false);
   const [dataReady, setDataReady] = useState(false);
@@ -64,7 +67,7 @@ export default function Index() {
 
   return (
     <View style={styles.container}>
-      <StatusBar style={brandDone ? 'dark' : 'light'} />
+      <StatusBar style={brandDone && scheme === 'light' ? 'dark' : 'light'} />
       <View style={styles.ringLarge} pointerEvents="none" />
       <View style={styles.ringSmall} pointerEvents="none" />
 
@@ -92,8 +95,8 @@ export default function Index() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Palette.primary },
+const useStyles = createStyles(({ Palette }) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: LightPalette.primary },
   center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   ringLarge: {
     position: 'absolute',
@@ -137,4 +140,4 @@ const styles = StyleSheet.create({
   },
   // Blinkit-style: one quiet line, regular weight, muted, centred. Nothing spins.
   loaderText: { ...Typography.title, fontFamily: Fonts.regular, letterSpacing: 0, lineHeight: 28, color: Palette.textMuted, textAlign: 'center' },
-});
+}));

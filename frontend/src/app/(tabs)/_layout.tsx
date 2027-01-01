@@ -5,7 +5,8 @@ import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Elevation, Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Fonts, Layout, Motion, Radii, Space, Typography } from '@/constants/designTokens';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 import { haptic } from '@/lib/haptics';
 
 const TABS: Record<string, { label: string; icon: LucideIcon }> = {
@@ -16,6 +17,8 @@ const TABS: Record<string, { label: string; icon: LucideIcon }> = {
 };
 
 function TabItem({ focused, label, icon: Icon, onPress }: { focused: boolean; label: string; icon: LucideIcon; onPress: () => void }) {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   const scale = useSharedValue(1);
   const lift = useSharedValue(focused ? 1 : 0);
   useEffect(() => {
@@ -34,7 +37,7 @@ function TabItem({ focused, label, icon: Icon, onPress }: { focused: boolean; la
       onPressOut={() => scale.set(withSpring(1, Motion.snappySpring))}
       style={styles.item}>
       <Animated.View style={iconStyle}>
-        <Icon size={Layout.iconSize} color={focused ? Palette.primary : Palette.textMuted} strokeWidth={focused ? 2.6 : 2} />
+        <Icon size={Layout.iconSize} color={focused ? Palette.primaryInk : Palette.textMuted} strokeWidth={focused ? 2.6 : 2} />
       </Animated.View>
       <Text style={[styles.label, focused && styles.labelActive]}>{label}</Text>
     </Pressable>
@@ -42,6 +45,7 @@ function TabItem({ focused, label, icon: Icon, onPress }: { focused: boolean; la
 }
 
 function FloatingTabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const [width, setWidth] = useState(0);
   const x = useSharedValue(0);
@@ -88,6 +92,7 @@ function FloatingTabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
 }
 
 export default function TabsLayout() {
+  const { Palette } = useTheme();
   return (
     <Tabs
       tabBar={(props) => <FloatingTabBar {...props} />}
@@ -100,7 +105,7 @@ export default function TabsLayout() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette, Elevation }) => StyleSheet.create({
   wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', paddingHorizontal: Layout.screenPadding },
   bar: {
     width: '100%',
@@ -118,5 +123,5 @@ const styles = StyleSheet.create({
   pillInner: { flex: 1, borderRadius: Radii.lg, backgroundColor: Palette.primarySoft },
   item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Space.xxs },
   label: { ...Typography.micro, color: Palette.textMuted, fontFamily: Fonts.semibold },
-  labelActive: { color: Palette.primary, fontFamily: Fonts.bold },
-});
+  labelActive: { color: Palette.primaryInk, fontFamily: Fonts.bold },
+}));

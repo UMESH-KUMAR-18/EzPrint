@@ -8,13 +8,16 @@ import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { Fonts, Layout, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Fonts, Layout, Radii, Space, Typography } from '@/constants/designTokens';
 import { useAuth } from '@/context/AuthContext';
 import { shortAddress, useDelivery } from '@/context/DeliveryContext';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 import { haptic } from '@/lib/haptics';
 
 /** Pick which saved address we deliver to (Swiggy/Blinkit style), or add a new one on the map. */
 export function AddressPickerSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   const { status } = useAuth();
   const { addresses, selected, select } = useDelivery();
 
@@ -48,7 +51,7 @@ export function AddressPickerSheet({ visible, onClose }: { visible: boolean; onC
           <Button label="Add new address" variant="brand" icon={<Plus size={18} color={Palette.textInverse} strokeWidth={2.8} />} onPress={() => go('/location-picker')} />
           {addresses && addresses.length > 0 ? (
             <PressableScale onPress={() => go('/addresses')} style={styles.manage}>
-              <Settings2 size={15} color={Palette.primary} />
+              <Settings2 size={15} color={Palette.primaryInk} />
               <Text style={styles.manageText}>Manage saved addresses</Text>
             </PressableScale>
           ) : null}
@@ -108,7 +111,7 @@ export function AddressPickerSheet({ visible, onClose }: { visible: boolean; onC
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette }) => StyleSheet.create({
   flex: { flex: 1, gap: Space.xs },
   guest: { alignItems: 'center', gap: Space.md, paddingVertical: Space.md },
   guestIcon: { width: 56, height: 56, borderRadius: Radii.lg, backgroundColor: Palette.primarySoft, alignItems: 'center', justifyContent: 'center' },
@@ -121,5 +124,5 @@ const styles = StyleSheet.create({
   addr: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textSecondary },
   footer: { gap: Space.xs },
   manage: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Space.xs, minHeight: Layout.minTouchTarget },
-  manageText: { ...Typography.label, color: Palette.primary },
-});
+  manageText: { ...Typography.label, color: Palette.primaryInk },
+}));

@@ -5,22 +5,24 @@ import { StyleSheet, Text, View } from 'react-native';
 import { LabelIcon } from '@/components/order/AddressFormSheet';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { Fonts, Layout, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Fonts, Layout, Radii, Space, Typography } from '@/constants/designTokens';
 import { useAuth } from '@/context/AuthContext';
 import { shortAddress, useDelivery } from '@/context/DeliveryContext';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 import { initials } from '@/lib/format';
 
 type Status = { label: string; icon: LucideIcon; fg: string; bg: string };
 
 /** One short, literally-true status per delivery state. "By tomorrow" = the 24-hour promise. */
-const STATUS: Record<'ok' | 'outside' | 'paused' | 'no_pin', Status> = {
+const useStatuses = createStyles(({ Palette }): Record<'ok' | 'outside' | 'paused' | 'no_pin', Status> => ({
   ok: { label: 'By tomorrow', icon: Clock3, fg: Palette.slaSuccess, bg: Palette.slaSoft },
   outside: { label: 'Not here yet', icon: MapPinOff, fg: Palette.error, bg: Palette.errorSoft },
   paused: { label: 'Paused', icon: PauseCircle, fg: Palette.error, bg: Palette.errorSoft },
   no_pin: { label: 'Pin needed', icon: MapPin, fg: Palette.error, bg: Palette.errorSoft },
-};
+}));
 
 function StatusPill({ status }: { status: Status }) {
+  const styles = useStyles();
   const Icon = status.icon;
   return (
     <View style={[styles.pill, { backgroundColor: status.bg }]}>
@@ -34,8 +36,11 @@ function StatusPill({ status }: { status: Status }) {
 
 /** Swiggy-style header: the address name in bold, the address under it, one status pill. */
 export function LocationHeader({ onPressLocation }: { onPressLocation: () => void }) {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   const { user, status } = useAuth();
   const { addresses, selected, delivery } = useDelivery();
+  const statuses = useStatuses();
   const loading = status === 'loading' || (status === 'authed' && addresses === null);
 
   let title: string;
@@ -50,7 +55,7 @@ export function LocationHeader({ onPressLocation }: { onPressLocation: () => voi
   } else {
     title = selected.label;
     line = shortAddress(selected);
-    pill = STATUS[selected.serviceable ? 'ok' : (delivery?.reason ?? 'no_pin')];
+    pill = statuses[selected.serviceable ? 'ok' : (delivery?.reason ?? 'no_pin')];
   }
 
   return (
@@ -97,14 +102,14 @@ export function LocationHeader({ onPressLocation }: { onPressLocation: () => voi
         {status === 'authed' ? (
           <Text style={styles.avatarText}>{initials(user?.full_name, user?.email)}</Text>
         ) : (
-          <UserRound size={20} color={Palette.primary} strokeWidth={2.2} />
+          <UserRound size={20} color={Palette.primaryInk} strokeWidth={2.2} />
         )}
       </PressableScale>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette }) => StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -147,5 +152,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { ...Typography.cardTitle, fontFamily: Fonts.extrabold, color: Palette.primary },
-});
+  avatarText: { ...Typography.cardTitle, fontFamily: Fonts.extrabold, color: Palette.primaryInk },
+}));

@@ -3,7 +3,8 @@ import { forwardRef, useState, type ComponentProps, type ReactNode } from 'react
 import { Pressable, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
 import Animated, { FadeIn, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 
-import { Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Fonts, Layout, Motion, Radii, Space, Typography } from '@/constants/designTokens';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 
 type Props = ComponentProps<typeof TextInput> & {
   label: string;
@@ -19,6 +20,8 @@ export const TextField = forwardRef<TextInputInstance, Props>(function TextField
   { label, error, hint, leading, trailing, password = false, onFocus, onBlur, style, ...input },
   ref
 ) {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   const [focused, setFocused] = useState(false);
   const [revealed, setRevealed] = useState(false);
 
@@ -82,7 +85,7 @@ export const TextField = forwardRef<TextInputInstance, Props>(function TextField
   );
 });
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette }) => StyleSheet.create({
   field: { gap: Space.xs },
   label: { ...Typography.label, color: Palette.textSecondary },
   wrap: {
@@ -104,4 +107,4 @@ const styles = StyleSheet.create({
   eye: { padding: Space.xs },
   error: { ...Typography.caption, color: Palette.error },
   hint: { ...Typography.caption, color: Palette.textMuted, fontFamily: Fonts.medium },
-});
+}));

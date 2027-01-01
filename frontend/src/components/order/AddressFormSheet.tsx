@@ -7,8 +7,9 @@ import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { TextField } from '@/components/ui/TextField';
-import { Fonts, Layout, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Fonts, Layout, Radii, Space, Typography } from '@/constants/designTokens';
 import { useAuth } from '@/context/AuthContext';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 import { useToast } from '@/context/ToastContext';
 import { haptic } from '@/lib/haptics';
 import { api, type Address, type AddressInput, type DeliveryCheck } from '@/services/api';
@@ -88,6 +89,8 @@ export function AddressFormSheet({
   pinCheck?: DeliveryCheck | null;
   onChangePin?: () => void;
 }) {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   const { user } = useAuth();
   const toast = useToast();
   const [form, setForm] = useState<AddressInput>(EMPTY);
@@ -253,7 +256,7 @@ export function AddressFormSheet({
                 if (value === 'Other') setTimeout(() => nameRef.current?.focus(), 120);
               }}
               style={[styles.label, selected && styles.labelSelected]}>
-              <Icon size={16} color={selected ? Palette.primary : Palette.textSecondary} />
+              <Icon size={16} color={selected ? Palette.primaryInk : Palette.textSecondary} />
               <Text style={[styles.labelText, selected && styles.labelTextSelected]}>{value}</Text>
             </PressableScale>
           );
@@ -292,7 +295,7 @@ export function AddressFormSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette }) => StyleSheet.create({
   pinRow: { flexDirection: 'row', alignItems: 'center', gap: Space.md, padding: Space.md, borderRadius: Radii.lg, backgroundColor: Palette.canvas, borderWidth: 1, borderColor: Palette.border },
   pinIcon: { width: 36, height: 36, borderRadius: Radii.sm, backgroundColor: Palette.primarySoft, alignItems: 'center', justifyContent: 'center' },
   pinTitle: { ...Typography.label, color: Palette.textPrimary },
@@ -313,7 +316,7 @@ const styles = StyleSheet.create({
   },
   labelSelected: { borderColor: Palette.primaryBright, backgroundColor: Palette.primarySoft },
   labelText: { ...Typography.caption, color: Palette.textSecondary },
-  labelTextSelected: { color: Palette.primary },
+  labelTextSelected: { color: Palette.primaryInk },
   row: { flexDirection: 'row', gap: Space.md },
   flex: { flex: 1, gap: Space.xs },
   defaultRow: {
@@ -323,4 +326,4 @@ const styles = StyleSheet.create({
     minHeight: Layout.minTouchTarget,
   },
   defaultText: { ...Typography.body, color: Palette.textPrimary },
-});
+}));

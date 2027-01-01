@@ -141,7 +141,7 @@ Use the store build and the live server.
 - [ ] Cancel an unpaid order, and refund a paid one
 - [ ] Pause and resume orders from the admin panel
 - [ ] Delete an account
-- [ ] Call, WhatsApp and email buttons work on the Help screen
+- [ ] WhatsApp and email support open correctly from the Help screen
 
 ---
 

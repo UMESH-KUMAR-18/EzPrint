@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 import logging
 from pathlib import Path
+import shutil
 import tempfile
 
 from jose import JWTError, jwt
@@ -26,13 +27,20 @@ PUBLIC_PREFIX = "public/"
 PRESIGN_EXPIRY_SECONDS = 15 * 60
 
 ALLOWED_TYPES: dict[str, set[str]] = {
-    "document": {"application/pdf"},
+    "document": {
+        "application/pdf",
+        # Converted to PDF on our server (see documents.py); refused when LibreOffice is missing.
+        "application/msword",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    },
     "image": {"image/jpeg", "image/png", "image/heic", "image/heif", "image/webp"},
     "banner": {"image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml"},
 }
 
 EXTENSIONS = {
     "application/pdf": "pdf",
+    "application/msword": "doc",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
     "image/jpeg": "jpg",
     "image/png": "png",
     "image/heic": "heic",
@@ -139,6 +147,28 @@ def stored_size(storage_key: str) -> int | None:
             return None
     path = local_path(storage_key)
     return path.stat().st_size if path.exists() else None
+
+
+def copy_to_file(storage_key: str, target: Path) -> None:
+    """Copy a stored object to a file on this machine, streamed to disk."""
+    if settings.uses_cloud_storage:
+        with target.open("wb") as handle:
+            _s3_client().download_fileobj(bucket_for(storage_key), storage_key, handle)
+        return
+    shutil.copyfile(local_path(storage_key), target)
+
+
+def store_file(source: Path, storage_key: str, content_type: str) -> None:
+    """Store a file the server made (e.g. a converted PDF) under a private key."""
+    if settings.uses_cloud_storage:
+        _s3_client().upload_file(
+            str(source), bucket_for(storage_key), storage_key,
+            ExtraArgs={"ContentType": content_type},
+        )
+        return
+    path = local_path(storage_key)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, path)
 
 
 def count_pdf_pages(storage_key: str) -> int | None:

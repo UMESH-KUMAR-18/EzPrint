@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { ArrowRight, FileText, Image as ImageIcon, LogIn, MapPinPlus, PackageOpen, Plus, ShieldCheck } from 'lucide-react-native';
+import { ArrowRight, Eye, LogIn, MapPinPlus, PackageOpen, Plus, ShieldCheck } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -14,12 +14,16 @@ import { BillSummary } from '@/components/order/BillSummary';
 import { Card, CardLabel, ChipList, EmptyState, PulseDot, ScreenHeader, StickyBar } from '@/components/ui/Common';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { FilePreviewModal } from '@/components/upload/FilePreviewModal';
+import { FileThumb } from '@/components/upload/UploadedFiles';
+import { Fonts, Layout, Motion, Radii, Space, Typography } from '@/constants/designTokens';
 import { visualFor } from '@/constants/services';
 import { useAuth } from '@/context/AuthContext';
 import { shortAddress, useDelivery } from '@/context/DeliveryContext';
 import { useOrderDraft } from '@/context/OrderDraftContext';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 import { useToast } from '@/context/ToastContext';
+import { fileDetails } from '@/lib/files';
 import { deliveryPromise } from '@/lib/format';
 import { api } from '@/services/api';
 
@@ -35,6 +39,8 @@ function prefLabel(serviceOptions: { key: string; type: string; choices?: { valu
 }
 
 export default function CheckoutScreen() {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   const { status } = useAuth();
   const { draft, setDraft } = useOrderDraft();
   const toast = useToast();
@@ -43,6 +49,7 @@ export default function CheckoutScreen() {
   const { addresses, selected, delivery, blocked, refresh } = useDelivery();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [placing, setPlacing] = useState(false);
+  const [previewKey, setPreviewKey] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -60,7 +67,7 @@ export default function CheckoutScreen() {
   }
 
   const { service, files, quote, preferences, notes } = draft;
-  const v = visualFor(service.slug);
+  const v = visualFor(service.slug, Palette);
   const ServiceIcon = v.icon;
 
   async function placeOrder() {
@@ -147,12 +154,12 @@ export default function CheckoutScreen() {
                   </View>
                 ) : (
                   <PressableScale onPress={() => router.push('/location-picker')} style={styles.addAddr}>
-                    <MapPinPlus size={20} color={Palette.primary} />
+                    <MapPinPlus size={20} color={Palette.primaryInk} />
                     <View style={styles.flex}>
                       <Text style={styles.addAddrTitle}>Add a delivery address</Text>
                       <Text style={styles.addrText}>Pin your doorstep on the map, then add the details.</Text>
                     </View>
-                    <Plus size={18} color={Palette.primary} />
+                    <Plus size={18} color={Palette.primaryInk} />
                   </PressableScale>
                 )}
               </Card>
@@ -181,11 +188,16 @@ export default function CheckoutScreen() {
                 </View>
                 <ChipList labels={quote.preference_labels ?? Object.entries(preferences).map(([k, val]) => prefLabel(service.options as never, k, val))} />
                 {files.map((f) => (
-                  <View key={f.key} style={styles.fileRow}>
-                    {f.mimeType === 'application/pdf' ? <FileText size={16} color={Palette.textMuted} /> : <ImageIcon size={16} color={Palette.textMuted} />}
-                    <Text style={styles.fileName} numberOfLines={1}>{f.name}</Text>
-                    {f.pageCount ? <Text style={[styles.fileMeta, Typography.tabularNums]}>{f.pageCount} {f.pageCount === 1 ? 'page' : 'pages'}</Text> : null}
-                  </View>
+                  <PressableScale key={f.key} onPress={() => setPreviewKey(f.key)} style={styles.fileRow} scaleTo={0.99} accessibilityLabel={`Preview ${f.name}`}>
+                    <View style={styles.fileThumb}>
+                      <FileThumb file={f} />
+                    </View>
+                    <View style={styles.flex}>
+                      <Text style={styles.fileName} numberOfLines={1}>{f.name}</Text>
+                      <Text style={[styles.fileMeta, Typography.tabularNums]}>{fileDetails(f)}</Text>
+                    </View>
+                    <Eye size={18} color={Palette.primaryInk} strokeWidth={2.2} />
+                  </PressableScale>
                 ))}
                 {notes ? <Text style={styles.notes}>“{notes}”</Text> : null}
               </Card>
@@ -219,12 +231,13 @@ export default function CheckoutScreen() {
         </>
       )}
 
+      <FilePreviewModal file={files.find((f) => f.key === previewKey) ?? null} files={files} onClose={() => setPreviewKey(null)} />
       <AddressPickerSheet visible={pickerOpen} onClose={() => setPickerOpen(false)} />
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette }) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: Palette.canvas },
   flex: { flex: 1 },
   gap: { gap: Space.md },
@@ -233,17 +246,18 @@ const styles = StyleSheet.create({
   promiseLabel: { ...Typography.micro, color: Palette.slaSuccess, letterSpacing: 0.8 },
   promiseTitle: { ...Typography.cardTitle, color: Palette.textPrimary, marginTop: Space.xxs },
   changeBtn: { paddingHorizontal: Space.md, minHeight: 32, justifyContent: 'center', borderRadius: Radii.pill, backgroundColor: Palette.primarySoft },
-  changeText: { ...Typography.caption, color: Palette.primary, fontFamily: Fonts.extrabold },
+  changeText: { ...Typography.caption, color: Palette.primaryInk, fontFamily: Fonts.extrabold },
   addrRow: { flexDirection: 'row', gap: Space.md, alignItems: 'flex-start' },
   addrIcon: { width: 38, height: 38, borderRadius: Radii.sm, backgroundColor: Palette.primarySoft, alignItems: 'center', justifyContent: 'center' },
   addrTitle: { ...Typography.cardTitle, color: Palette.textPrimary },
   addrText: { ...Typography.caption, color: Palette.textSecondary, fontFamily: Fonts.medium, marginTop: Space.xxs },
   addAddr: { flexDirection: 'row', alignItems: 'center', gap: Space.md, padding: Space.md, borderRadius: Radii.md, borderWidth: 1.5, borderStyle: 'dashed', borderColor: Palette.borderStrong, backgroundColor: Palette.primarySoft },
-  addAddrTitle: { ...Typography.cardTitle, color: Palette.primary },
+  addAddrTitle: { ...Typography.cardTitle, color: Palette.primaryInk },
   serviceRow: { flexDirection: 'row', alignItems: 'center', gap: Space.md },
   serviceIcon: { width: 44, height: 44, borderRadius: Radii.md, alignItems: 'center', justifyContent: 'center' },
-  fileRow: { flexDirection: 'row', alignItems: 'center', gap: Space.sm },
-  fileName: { ...Typography.caption, color: Palette.textSecondary, flex: 1, fontFamily: Fonts.medium },
+  fileRow: { flexDirection: 'row', alignItems: 'center', gap: Space.md, minHeight: Layout.minTouchTarget },
+  fileThumb: { width: 40, height: 50, borderRadius: Radii.xs, overflow: 'hidden', borderWidth: 1, borderColor: Palette.border, backgroundColor: Palette.surfaceSubtle },
+  fileName: { ...Typography.label, color: Palette.textPrimary },
   fileMeta: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textMuted },
   notes: { ...Typography.caption, color: Palette.textSecondary, fontStyle: 'italic', fontFamily: Fonts.medium },
   secure: { flexDirection: 'row', alignItems: 'center', gap: Space.sm, justifyContent: 'center' },
@@ -251,4 +265,4 @@ const styles = StyleSheet.create({
   barTotal: { color: Palette.textPrimary },
   barSub: { ...Typography.caption, color: Palette.textMuted, fontFamily: Fonts.medium },
   barBtn: { minWidth: 170 },
-});
+}));

@@ -7,22 +7,22 @@ import '@/global.css';
 
 import { Platform } from 'react-native';
 
-import { Fonts as BrandFonts, Layout, Palette } from '@/constants/designTokens';
+import { DarkPalette, Fonts as BrandFonts, Layout, LightPalette } from '@/constants/designTokens';
 
 export const Colors = {
   light: {
-    text: Palette.textPrimary,
-    background: Palette.canvas,
-    backgroundElement: Palette.surface,
-    backgroundSelected: Palette.primarySoft,
-    textSecondary: Palette.textMuted,
+    text: LightPalette.textPrimary,
+    background: LightPalette.canvas,
+    backgroundElement: LightPalette.surface,
+    backgroundSelected: LightPalette.primarySoft,
+    textSecondary: LightPalette.textMuted,
   },
   dark: {
-    text: Palette.darkTextPrimary,
-    background: Palette.darkCanvas,
-    backgroundElement: Palette.darkSurface,
-    backgroundSelected: Palette.darkSurfaceSubtle,
-    textSecondary: Palette.darkTextMuted,
+    text: DarkPalette.textPrimary,
+    background: DarkPalette.canvas,
+    backgroundElement: DarkPalette.surface,
+    backgroundSelected: DarkPalette.surfaceSubtle,
+    textSecondary: DarkPalette.textMuted,
   },
 } as const;
 

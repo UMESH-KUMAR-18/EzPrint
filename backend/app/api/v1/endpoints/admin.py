@@ -27,6 +27,7 @@ from app.core.commerce import (
 from app.core.config import settings
 from app.core.db_setting import get_db
 from app.core.deps import is_admin_user, require_admin
+from app.core.documents import WORD_TYPES, printable_key
 from app.core.payments import close_checkout, lock_order, verify_payment
 from app.core.storage import (
     PUBLIC_PREFIX,
@@ -516,6 +517,11 @@ def patch_order(
     return _admin_order(order, db.get(User, order.user_id)) | {"payments": _payment_rows(db, order)}
 
 
+def _print_filename(upload: Upload) -> str:
+    """Word files open as the converted PDF the customer previewed and paid for."""
+    return f"{upload.filename}.pdf" if upload.content_type in WORD_TYPES else upload.filename
+
+
 def _file_token(upload_id: str) -> str:
     now = datetime.now(timezone.utc)
     return jwt.encode(
@@ -537,11 +543,11 @@ def file_link(
         raise HTTPException(status_code=410, detail="This file was deleted after delivery.")
     if not upload or upload.status != "uploaded":
         raise HTTPException(status_code=404, detail="File not found.")
-    url = presigned_download_url(upload.storage_key)
+    url = presigned_download_url(printable_key(upload.storage_key, upload.content_type))
     if not url:
         base = f"{str(request.base_url).rstrip('/')}{settings.API_V1_PREFIX}"
         url = f"{base}/admin/files/{_file_token(upload.id)}"
-    return {"url": url, "filename": upload.filename}
+    return {"url": url, "filename": _print_filename(upload)}
 
 
 @router.get("/files/{token}", include_in_schema=False)
@@ -555,10 +561,11 @@ def serve_file(token: str, db: Session = Depends(get_db)) -> FileResponse:
     upload = db.get(Upload, claims.get("uid"))
     if not upload or upload.status == "deleted":
         raise HTTPException(status_code=404, detail="File not found.")
-    path = local_path(upload.storage_key)
+    path = local_path(printable_key(upload.storage_key, upload.content_type))
     if not path.exists():
         raise HTTPException(status_code=404, detail="File not found.")
-    return FileResponse(path, media_type=upload.content_type, filename=upload.filename,
+    media_type = "application/pdf" if upload.content_type in WORD_TYPES else upload.content_type
+    return FileResponse(path, media_type=media_type, filename=_print_filename(upload),
                         content_disposition_type="inline")
 
 

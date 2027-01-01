@@ -1,12 +1,13 @@
 import { router } from 'expo-router';
-import { ChevronRight, LayoutGrid, Store, Upload } from 'lucide-react-native';
+import { Store, Upload } from 'lucide-react-native';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { Elevation, Fonts, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Fonts, Motion, Radii, Space, Typography } from '@/constants/designTokens';
 import { groupOf, homeServices, priceText, SERVICE_GROUPS, visualFor } from '@/constants/services';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 import type { Service } from '@/services/api';
 
 function open(service: Service) {
@@ -14,6 +15,7 @@ function open(service: Service) {
 }
 
 function Badge({ label }: { label: string }) {
+  const styles = useStyles();
   return (
     <View style={styles.badge}>
       <Text style={styles.badgeText} numberOfLines={1}>
@@ -25,7 +27,9 @@ function Badge({ label }: { label: string }) {
 
 /** The most-ordered service gets the big card, with its two headline rates and the upload cue. */
 function Featured({ service }: { service: Service }) {
-  const v = visualFor(service.slug);
+  const { Palette } = useTheme();
+  const styles = useStyles();
+  const v = visualFor(service.slug, Palette);
   const Icon = v.icon;
   const rates = service.rate_card.slice(0, 2);
   return (
@@ -65,7 +69,9 @@ function Featured({ service }: { service: Service }) {
 
 /** Compact category tile: icon, name, "from ₹X". Sized so three fit across a 360dp phone. */
 function Tile({ service, index }: { service: Service; index: number }) {
-  const v = visualFor(service.slug);
+  const { Palette } = useTheme();
+  const styles = useStyles();
+  const v = visualFor(service.slug, Palette);
   const Icon = v.icon;
   return (
     <Animated.View entering={FadeInDown.delay((index + 1) * (Motion.staggerMs / 2)).springify()} style={styles.cell}>
@@ -95,6 +101,7 @@ function Tile({ service, index }: { service: Service; index: number }) {
 
 /** Rows of compact tiles. Shared with the Services tab so both screens show the same boxes. */
 export function TileRows({ items, columns, offset }: { items: Service[]; columns: number; offset: number }) {
+  const styles = useStyles();
   const rows: Service[][] = [];
   for (let i = 0; i < items.length; i += columns) rows.push(items.slice(i, i + columns));
   return (
@@ -114,26 +121,10 @@ export function TileRows({ items, columns, offset }: { items: Service[]; columns
   );
 }
 
-/** The way into the full catalogue, so the dashboard stays short however many services we add. */
-function SeeAll({ count }: { count: number }) {
-  return (
-    <PressableScale
-      accessibilityRole="button"
-      accessibilityLabel={`See all ${count} services`}
-      onPress={() => router.navigate('/services')}
-      style={styles.seeAll}
-      scaleTo={0.98}>
-      <View style={styles.seeAllIcon}>
-        <LayoutGrid size={20} color={Palette.primaryBright} strokeWidth={2.2} />
-      </View>
-      <Text style={styles.seeAllTitle}>See all services</Text>
-      <ChevronRight size={20} color={Palette.primaryBright} strokeWidth={2.4} />
-    </PressableScale>
-  );
-}
-
-/** Home dashboard: the featured service, a few hand-picked tiles per section, then "See all". */
+/** Home dashboard: the featured service, then a few hand-picked tiles per section. */
 export function ServiceGrid({ services, loading }: { services: Service[]; loading: boolean }) {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   const { width } = useWindowDimensions();
   const columns = width >= 600 ? 4 : 3;
 
@@ -182,30 +173,16 @@ export function ServiceGrid({ services, loading }: { services: Service[]; loadin
           </View>
         );
       })}
-      <SeeAll count={services.length} />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette, Elevation }) => StyleSheet.create({
   grid: { gap: Space.lg },
   group: { gap: Space.md },
   groupHead: { gap: Space.xxs, marginTop: Space.xs },
   groupTitleRow: { flexDirection: 'row', alignItems: 'center', gap: Space.xs },
   groupTitle: { ...Typography.cardTitle, color: Palette.textSecondary },
-  seeAll: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Space.md,
-    padding: Space.md,
-    paddingLeft: Space.lg,
-    borderRadius: Radii.lg,
-    backgroundColor: Palette.surface,
-    borderWidth: 1,
-    borderColor: Palette.borderStrong,
-  },
-  seeAllIcon: { width: 40, height: 40, borderRadius: Radii.md, backgroundColor: Palette.primarySoft, alignItems: 'center', justifyContent: 'center' },
-  seeAllTitle: { ...Typography.cardTitle, color: Palette.primary, flex: 1 },
   rows: { gap: Space.md },
   row: { flexDirection: 'row', gap: Space.md },
   cell: { flex: 1 },
@@ -220,7 +197,7 @@ const styles = StyleSheet.create({
     borderColor: Palette.borderStrong,
   },
   featuredText: { flex: 1, gap: Space.xs },
-  featuredTitle: { ...Typography.title, color: Palette.primary },
+  featuredTitle: { ...Typography.title, color: Palette.primaryInk },
   featuredTagline: { ...Typography.caption, color: Palette.textSecondary, fontFamily: Fonts.medium },
   rates: { flexDirection: 'row', gap: Space.lg, marginTop: Space.xs },
   rateLabel: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textMuted },
@@ -268,5 +245,5 @@ const styles = StyleSheet.create({
     paddingVertical: Space.xxs,
     borderRadius: Radii.pill,
   },
-  badgeText: { ...Typography.micro, color: Palette.primary, letterSpacing: 0.2 },
-});
+  badgeText: { ...Typography.micro, color: Palette.primaryInk, letterSpacing: 0.2 },
+}));

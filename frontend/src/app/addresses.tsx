@@ -12,13 +12,16 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState, ScreenHeader } from '@/components/ui/Common';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { Elevation, Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Fonts, Layout, Motion, Radii, Space, Typography } from '@/constants/designTokens';
 import { useAuth } from '@/context/AuthContext';
 import { useDelivery } from '@/context/DeliveryContext';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 import { useToast } from '@/context/ToastContext';
 import { api, type Address } from '@/services/api';
 
 export default function AddressesScreen() {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   const { status } = useAuth();
   const toast = useToast();
   const { addresses, refresh } = useDelivery();
@@ -86,12 +89,12 @@ export default function AddressesScreen() {
                 <View style={styles.actions}>
                   {a.latitude == null ? (
                     <PressableScale onPress={() => pinOnMap(a)} style={styles.action} accessibilityLabel={`Pin ${a.label} address on the map`}>
-                      <MapPinned size={15} color={Palette.primary} />
+                      <MapPinned size={15} color={Palette.primaryInk} />
                       <Text style={styles.actionText}>Pin on map</Text>
                     </PressableScale>
                   ) : null}
                   <PressableScale onPress={() => { setEditing(a); setFormOpen(true); }} style={styles.action} accessibilityLabel={`Edit ${a.label} address`}>
-                    <Pencil size={15} color={Palette.primary} />
+                    <Pencil size={15} color={Palette.primaryInk} />
                     <Text style={styles.actionText}>Edit</Text>
                   </PressableScale>
                   {!a.is_default ? (
@@ -107,7 +110,7 @@ export default function AddressesScreen() {
                       }}
                       style={styles.action}
                       accessibilityLabel={`Make ${a.label} default`}>
-                      <Star size={15} color={Palette.primary} />
+                      <Star size={15} color={Palette.primaryInk} />
                       <Text style={styles.actionText}>Set default</Text>
                     </PressableScale>
                   ) : null}
@@ -166,7 +169,7 @@ export default function AddressesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette, Elevation }) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: Palette.canvas },
   flex: { flex: 1 },
   content: { padding: Layout.screenPadding, gap: Space.md, paddingBottom: Layout.stickyCheckoutBarHeight + Space.xxl },
@@ -176,12 +179,12 @@ const styles = StyleSheet.create({
   labelIcon: { width: 34, height: 34, borderRadius: Radii.sm, backgroundColor: Palette.primarySoft, alignItems: 'center', justifyContent: 'center' },
   label: { ...Typography.cardTitle, color: Palette.textPrimary, flex: 1 },
   defaultBadge: { backgroundColor: Palette.primarySoft, paddingHorizontal: Space.sm + 2, paddingVertical: Space.xxs, borderRadius: Radii.pill },
-  defaultText: { ...Typography.caption, color: Palette.primary },
+  defaultText: { ...Typography.caption, color: Palette.primaryInk },
   name: { ...Typography.body, fontFamily: Fonts.bold, color: Palette.textPrimary },
   addr: { ...Typography.body, color: Palette.textSecondary },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: Space.xs, borderTopWidth: 1, borderTopColor: Palette.border, paddingTop: Space.sm, marginTop: Space.xs },
   action: { flexDirection: 'row', alignItems: 'center', gap: Space.xs, minHeight: Layout.minTouchTarget, paddingHorizontal: Space.sm, borderRadius: Radii.sm },
-  actionText: { ...Typography.caption, color: Palette.primary, fontFamily: Fonts.bold },
+  actionText: { ...Typography.caption, color: Palette.primaryInk, fontFamily: Fonts.bold },
   bar: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: Layout.screenPadding, paddingBottom: Space.xxl, backgroundColor: Palette.surface, ...Elevation.stickyBar },
   confirmRow: { flexDirection: 'row', gap: Space.md },
-});
+}));

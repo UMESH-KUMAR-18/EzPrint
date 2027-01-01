@@ -12,7 +12,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInUp, FadeOutUp, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Elevation, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { DarkPalette, Motion, Radii, Space, Typography } from '@/constants/designTokens';
+import { createStyles } from '@/context/ThemeContext';
 import { haptic } from '@/lib/haptics';
 
 type ToastKind = 'success' | 'error' | 'info';
@@ -29,6 +30,7 @@ interface ToastContextValue {
 const ToastContext = createContext<ToastContextValue | null>(null);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const styles = useStyles();
   const [toasts, setToasts] = useState<Toast[]>([]);
   const nextId = useRef(1);
   const insets = useSafeAreaInsets();
@@ -52,10 +54,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           const Icon = toast.kind === 'success' ? CircleCheck : toast.kind === 'error' ? CircleAlert : Info;
           const tint =
             toast.kind === 'success'
-              ? Palette.slaSuccess
+              ? DarkPalette.slaSuccess
               : toast.kind === 'error'
-                ? Palette.error
-                : Palette.primaryBright;
+                ? DarkPalette.error
+                : DarkPalette.primaryBright;
           return (
             <Animated.View
               key={toast.id}
@@ -80,7 +82,7 @@ export function useToast(): ToastContextValue {
   return ctx;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette, Elevation }) => StyleSheet.create({
   host: {
     position: 'absolute',
     left: Space.lg,
@@ -94,7 +96,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Space.sm,
     maxWidth: 520,
-    backgroundColor: Palette.textPrimary,
+    backgroundColor: Palette.inverseSurface,
     paddingHorizontal: Space.lg,
     paddingVertical: Space.md,
     borderRadius: Radii.lg,
@@ -105,4 +107,4 @@ const styles = StyleSheet.create({
     color: Palette.textInverse,
     flexShrink: 1,
   },
-});
+}));

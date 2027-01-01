@@ -1,19 +1,21 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { CircleHelp, Clock, FileText, Image as ImageIcon, MapPin, RotateCcw, SearchX, ShieldCheck, XCircle } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BillSummary } from '@/components/order/BillSummary';
-import { OrderProgress, SlaCountdown } from '@/components/order/OrderBits';
+import { SlaCountdown } from '@/components/order/OrderBits';
+import { OrderTimeline } from '@/components/order/OrderTimeline';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
 import { Card, CardLabel, ChipList, ErrorState, ScreenHeader, StatusBadge, StickyBar } from '@/components/ui/Common';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Fonts, Layout, Motion, Radii, Space, Typography } from '@/constants/designTokens';
 import { visualFor } from '@/constants/services';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 import { useToast } from '@/context/ToastContext';
 import { ORDER_STATUS, formatDateTime, isActiveOrder, rupees, type OrderStatus } from '@/lib/format';
 import { printAgain } from '@/lib/printAgain';
@@ -21,6 +23,8 @@ import { api, type Order } from '@/services/api';
 import { ApiError } from '@/services/auth';
 
 export default function OrderDetailScreen() {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const toast = useToast();
   const insets = useSafeAreaInsets();
@@ -53,6 +57,19 @@ export default function OrderDetailScreen() {
     }, [load])
   );
 
+  // While the order is moving, keep the timeline current without a manual refresh.
+  const moving = order ? isActiveOrder(order.status) : false;
+  useFocusEffect(
+    useCallback(() => {
+      if (!moving) return;
+      const timer = setInterval(() => {
+        if (AppState.currentState !== 'active') return;
+        api.order(Number(id)).then(setOrder).catch(() => undefined);
+      }, Motion.orderPollMs);
+      return () => clearInterval(timer);
+    }, [id, moving])
+  );
+
   if (!order && loadError) {
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
@@ -81,7 +98,7 @@ export default function OrderDetailScreen() {
     );
   }
 
-  const v = visualFor(order.service_slug);
+  const v = visualFor(order.service_slug, Palette);
   const Icon = v.icon;
   const unpaid = order.status === 'awaiting_payment' && ['pending', 'failed'].includes(order.payment_status);
   const verifying = order.status === 'awaiting_payment' && order.payment_status === 'verifying';
@@ -93,7 +110,7 @@ export default function OrderDetailScreen() {
       <ScrollView
         contentContainerStyle={[styles.content, unpaid && { paddingBottom: Layout.stickyCheckoutBarHeight + insets.bottom + Space.xxl }]}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} tintColor={Palette.primary} colors={[Palette.primary]} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}>
+        refreshControl={<RefreshControl refreshing={refreshing} tintColor={Palette.primaryInk} colors={[Palette.primaryInk]} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}>
         <Animated.View entering={FadeInDown.springify()}>
           <Card style={styles.statusCard}>
             <View style={styles.statusTop}>
@@ -106,8 +123,8 @@ export default function OrderDetailScreen() {
               </View>
               <StatusBadge status={order.status} />
             </View>
-            {order.status !== 'cancelled' ? <OrderProgress status={order.status} /> : null}
             {isActiveOrder(order.status) && order.sla_deadline ? <SlaCountdown deadline={order.sla_deadline} /> : null}
+            <OrderTimeline order={order} />
             {verifying ? (
               <View style={styles.verifying}>
                 <Clock size={16} color={Palette.printingAmber} />
@@ -172,28 +189,13 @@ export default function OrderDetailScreen() {
           />
         </Animated.View>
 
-        <Animated.View entering={FadeInDown.delay(Motion.staggerMs * 4).springify()}>
-          <Card style={styles.gap}>
-            <CardLabel>Timeline</CardLabel>
-            {[...order.status_history].reverse().map((h, i) => (
-              <View key={`${h.status}-${h.at}`} style={styles.tl}>
-                <View style={[styles.tlDot, i === 0 && styles.tlDotActive]} />
-                <View style={styles.flex}>
-                  <Text style={styles.tlTitle}>{ORDER_STATUS[h.status as OrderStatus]?.label ?? h.status}</Text>
-                  <Text style={styles.meta}>{formatDateTime(h.at)}{h.note ? ` · ${h.note}` : ''}</Text>
-                </View>
-              </View>
-            ))}
-          </Card>
-        </Animated.View>
-
         {order.status !== 'awaiting_payment' ? (
           <Animated.View entering={FadeInDown.delay(Motion.staggerMs * 4).springify()}>
             <Button
               label={reordering ? 'Creating your order…' : 'Order again'}
               variant="ghost"
               size="lg"
-              icon={<RotateCcw size={18} color={Palette.primary} strokeWidth={2.4} />}
+              icon={<RotateCcw size={18} color={Palette.primaryInk} strokeWidth={2.4} />}
               loading={reordering}
               onPress={() => {
                 // Delivered orders' files are deleted for privacy: same options, upload again.
@@ -217,7 +219,7 @@ export default function OrderDetailScreen() {
 
         <View style={styles.helpRow}>
           <PressableScale onPress={() => router.push({ pathname: '/help', params: { order: order.code } })} style={styles.help}>
-            <CircleHelp size={16} color={Palette.primary} />
+            <CircleHelp size={16} color={Palette.primaryInk} />
             <Text style={styles.helpText}>Need help?</Text>
           </PressableScale>
           {unpaid ? (
@@ -266,7 +268,7 @@ export default function OrderDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette }) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: Palette.canvas },
   flex: { flex: 1 },
   gap: { gap: Space.md },
@@ -286,17 +288,13 @@ const styles = StyleSheet.create({
   addrRow: { flexDirection: 'row', gap: Space.md, alignItems: 'flex-start' },
   addrTitle: { ...Typography.cardTitle, color: Palette.textPrimary },
   addrText: { ...Typography.caption, color: Palette.textSecondary, fontFamily: Fonts.medium, marginTop: Space.xxs },
-  tl: { flexDirection: 'row', gap: Space.md, alignItems: 'flex-start' },
-  tlDot: { width: 12, height: 12, borderRadius: Radii.pill, backgroundColor: Palette.border, marginTop: Space.xs },
-  tlDotActive: { backgroundColor: Palette.primaryBright },
-  tlTitle: { ...Typography.body, fontFamily: Fonts.bold, color: Palette.textPrimary },
   helpRow: { flexDirection: 'row', gap: Space.md, justifyContent: 'center' },
   deletedRow: { flexDirection: 'row', alignItems: 'center', gap: Space.xs },
   deletedText: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textMuted },
   reorderNote: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textMuted, textAlign: 'center', marginTop: Space.sm },
   help: { flexDirection: 'row', alignItems: 'center', gap: Space.xs, minHeight: Layout.minTouchTarget, paddingHorizontal: Space.md },
-  helpText: { ...Typography.body, fontFamily: Fonts.bold, color: Palette.primary },
+  helpText: { ...Typography.body, fontFamily: Fonts.bold, color: Palette.primaryInk },
   barTotal: { ...Typography.price, color: Palette.textPrimary },
   barBtn: { minWidth: 170 },
   confirmRow: { flexDirection: 'row', gap: Space.md },
-});
+}));

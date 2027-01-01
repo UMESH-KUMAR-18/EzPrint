@@ -78,6 +78,9 @@ class Settings(BaseSettings):
     # Empty = banners stay in CLOUD_STORAGE_BUCKET (only safe when that bucket is not public).
     CLOUD_STORAGE_PUBLIC_BUCKET: str = ""
     MAX_UPLOAD_MB: int = Field(default=50, ge=1)
+    # LibreOffice program used to turn Word uploads into PDFs. Empty = look in the usual places;
+    # if it isn't installed, the app only offers PDF and photo uploads.
+    LIBREOFFICE_PATH: str = ""
 
     # Cashfree Payment Gateway (see PAYMENT_INTEGRATION.md). Blank = off, and direct UPI is used.
     CASHFREE_ENV: str = ""  # SANDBOX or PRODUCTION
@@ -92,7 +95,7 @@ class Settings(BaseSettings):
 
     # Customer support contacts shown on the app's Help screen (hidden when empty).
     SUPPORT_EMAIL: str = ""
-    SUPPORT_PHONE: str = ""  # digits with country code, e.g. 919876543210 (used for call + WhatsApp)
+    SUPPORT_PHONE: str = ""  # digits with country code, e.g. 919876543210 (the WhatsApp support number)
     SUPPORT_HOURS: str = ""  # free text, e.g. "9 AM – 9 PM, all days"
     UPI_WEBHOOK_SECRET: str = ""
 

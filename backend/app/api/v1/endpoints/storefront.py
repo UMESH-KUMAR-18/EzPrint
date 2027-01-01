@@ -9,6 +9,7 @@ from app.core.commerce import build_quote, get_active_service, service_out
 from app.core.config import settings
 from app.core.db_setting import get_db
 from app.core.deps import get_optional_user
+from app.core.documents import accepts_word
 from app.core.storage import public_url
 from app.core.zones import get_delivery_settings
 from app.models.catalog import Banner, Service
@@ -28,6 +29,7 @@ def app_config(db: Session = Depends(get_db)) -> AppConfigOut:
         support_phone=settings.SUPPORT_PHONE.strip() or None,
         support_hours=settings.SUPPORT_HOURS.strip() or None,
         max_upload_mb=settings.MAX_UPLOAD_MB,
+        accepts_word=accepts_word(),
         map_center=(
             {"latitude": shop.shop_lat, "longitude": shop.shop_lng}
             if shop.shop_lat is not None and shop.shop_lng is not None

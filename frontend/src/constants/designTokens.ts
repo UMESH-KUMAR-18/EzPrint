@@ -7,9 +7,10 @@ import { Platform, type TextStyle, type ViewStyle } from 'react-native';
  * high-contrast Electric Indigo brand authority paired with high-energy Coral CTAs,
  * Mint Emerald strictly for 24-Hour SLA verification, crisp 1px borders, and 60fps motion.
  */
-export const Palette = {
+export const LightPalette = {
   // Brand & Conversion Accents
-  primary: '#3730A3', // Electric Indigo — header highlights, selected state, brand authority
+  primary: '#3730A3', // Electric Indigo FILL — buttons, selected chips, hero surfaces
+  primaryInk: '#3730A3', // Indigo as TEXT or ICON colour (lightens in dark mode, where the fill can't be read)
   primaryBright: '#4F46E5', // Interactive indigo accent / active focus rings
   primarySoft: '#EEF2FF', // Selected pill & chip surface tint
   cta: '#EA580C', // Warm Coral — primary conversion CTA ("Pay via UPI", "Print Now")
@@ -23,33 +24,28 @@ export const Palette = {
   border: '#DCE3F5', // Subtle 1px card border (preferred over heavy drop shadows)
   borderStrong: '#C7D2FE',
 
-  // Dark Mode Surfaces (System dark theme support)
-  darkCanvas: '#0B0F1A',
-  darkSurface: '#131A2B',
-  darkSurfaceSubtle: '#1D263B',
-  darkBorder: '#28334E',
+  /** Dark pill that floats over content in both themes (toasts, map bubble). Pair with `textInverse`. */
+  inverseSurface: '#1E1B4B',
 
   // Text Hierarchy
   textPrimary: '#1E1B4B', // Deep indigo-slate ink for headlines, prices, and page counts
   textSecondary: '#475569',
   textMuted: '#64748B', // Hints, subtitles, secondary metadata
-  textInverse: '#FFFFFF',
-  darkTextPrimary: '#F8FAFC',
-  darkTextMuted: '#94A3B8',
+  textInverse: '#FFFFFF', // Always white: text and icons on a brand, status or photo fill
 
   // Semantic Status Tokens (Strictly Reserved)
   slaSuccess: '#059669', // ONLY for "24h SLA Active", verified pin code, delivered state
   slaSoft: '#D1FAE5',
+  slaFill: '#059669', // Solid success badge behind a white icon
   printingAmber: '#D97706', // Printing in progress / active job badge
   printingSoft: '#FEF3C7',
+  printingFill: '#D97706', // Solid in-progress badge behind a white icon
   error: '#DC2626', // Unsupported pin code / upload failure / validation errors
   errorSoft: '#FEE2E2',
 
   // Skeleton Shimmer Stops
   skeletonBase: '#E2E8F0',
   skeletonHighlight: '#F8FAFC',
-  darkSkeletonBase: '#1E293B',
-  darkSkeletonHighlight: '#334155',
 
   // Overlays & glows (banners, sheets, hero art)
   scrim: 'rgba(15, 13, 46, 0.5)',
@@ -85,7 +81,63 @@ export const Palette = {
   googleRed: '#EA4335',
   googleYellow: '#FBBC05',
   googleGreen: '#34A853',
-} as const;
+};
+
+export type ThemePalette = typeof LightPalette;
+export type ColorScheme = 'light' | 'dark';
+
+/**
+ * Dark theme: the same roles on deep navy surfaces, not an inversion. Fills that carry white text
+ * (primary, cta) keep their brand colour; anything used as text, icon or line is lightened until it
+ * reads on `surface`. Components never pick a palette themselves: see `createStyles` / `useTheme`.
+ */
+export const DarkPalette: ThemePalette = {
+  ...LightPalette,
+  primary: '#4F46E5',
+  primaryInk: '#A5B4FC',
+  primaryBright: '#818CF8',
+  primarySoft: '#232A52',
+
+  canvas: '#0B0F1A',
+  surface: '#131A2B',
+  surfaceSubtle: '#1D263B',
+  border: '#28334E',
+  borderStrong: '#3D4A75',
+  inverseSurface: '#2B3655',
+
+  textPrimary: '#F8FAFC',
+  textSecondary: '#CBD5E1',
+  textMuted: '#94A3B8',
+
+  slaSuccess: '#34D399',
+  slaSoft: '#0F3329',
+  printingAmber: '#FBBF24',
+  printingSoft: '#3A2C0E',
+  error: '#F87171',
+  errorSoft: '#3F1D24',
+
+  skeletonBase: '#1E293B',
+  skeletonHighlight: '#334155',
+
+  scrim: 'rgba(3, 5, 12, 0.66)',
+  ctaSoft: '#43230F',
+  watermark: '#2F3A5C',
+
+  accentPink: '#F472B6',
+  accentPinkSoft: '#3D1B30',
+  accentSky: '#38BDF8',
+  accentSkySoft: '#0F2E42',
+  accentViolet: '#A78BFA',
+  accentVioletSoft: '#2A2150',
+  accentSlate: '#CBD5E1',
+  accentSlateSoft: '#232D42',
+  accentFuchsia: '#E879F9',
+  accentFuchsiaSoft: '#3A1B42',
+  accentRose: '#FB7185',
+  accentRoseSoft: '#3F1A27',
+  accentCyan: '#22D3EE',
+  accentCyanSoft: '#0E3038',
+};
 
 export const Space = {
   xxs: 2,
@@ -234,7 +286,7 @@ export const Typography = {
   } as TextStyle,
 } as const;
 
-export const Elevation = {
+const buildElevation = (Palette: ThemePalette) => ({
   card: {
     borderWidth: 1,
     borderColor: Palette.border,
@@ -297,7 +349,19 @@ export const Elevation = {
       default: {},
     }),
   } as ViewStyle,
-} as const;
+});
+
+export interface AppTheme {
+  scheme: ColorScheme;
+  Palette: ThemePalette;
+  Elevation: ReturnType<typeof buildElevation>;
+}
+
+/** Both themes, ready-made. Read the active one with `useTheme()` (context/ThemeContext). */
+export const Themes: Record<ColorScheme, AppTheme> = {
+  light: { scheme: 'light', Palette: LightPalette, Elevation: buildElevation(LightPalette) },
+  dark: { scheme: 'dark', Palette: DarkPalette, Elevation: buildElevation(DarkPalette) },
+};
 
 /**
  * 60fps Reanimated Motion Presets — always run interactive motion on the UI thread.
@@ -323,6 +387,10 @@ export const Motion = {
   slaPulseDurationMs: 1800,
   fastTransitionMs: 180,
   staggerMs: 70,
+  /** Order timeline: how long the connecting line takes to reach the next stage. */
+  timelineFillMs: 420,
+  /** Order page: how often an order in progress is re-checked while the page is open. */
+  orderPollMs: 30000,
   bannerAutoplayMs: 4000,
   bannerResumeAfterMs: 6000,
   quoteDebounceMs: 250,
@@ -360,17 +428,19 @@ export const Layout = {
   screenPadding: 16,
   tabBarHeight: 64,
   bannerAspectRatio: 2,
+  /** Home banner coverflow: space each side of the centre banner where its neighbours peek out. */
+  bannerPeek: 34,
   iconSize: 22,
 } as const;
 
 export const DesignTokens = {
   name: 'Swiggy Cobalt',
-  palette: Palette,
+  palettes: { light: LightPalette, dark: DarkPalette },
   fonts: Fonts,
   space: Space,
   radii: Radii,
   typography: Typography,
-  elevation: Elevation,
+  themes: Themes,
   motion: Motion,
   haptics: HapticsPolicy,
   layout: Layout,

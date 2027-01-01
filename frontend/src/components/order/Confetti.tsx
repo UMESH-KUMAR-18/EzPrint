@@ -8,10 +8,10 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import { Palette } from '@/constants/designTokens';
+import { LightPalette } from '@/constants/designTokens';
 
 // Brand colours only, so the celebration still reads as EzPrint rather than a rainbow.
-const COLORS = [Palette.primaryBright, Palette.primary, Palette.heroGlow, Palette.cta, Palette.slaSuccess];
+const COLORS = [LightPalette.primaryBright, LightPalette.primary, LightPalette.heroGlow, LightPalette.cta, LightPalette.slaSuccess];
 
 function Piece({ index, width, height }: { index: number; width: number; height: number }) {
   const progress = useSharedValue(0);

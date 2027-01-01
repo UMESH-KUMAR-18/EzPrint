@@ -18,14 +18,16 @@ import { GreetingHero } from '@/components/home/GreetingHero';
 import { Signoff, TrustStrip } from '@/components/home/HomeFooter';
 import { LocationHeader } from '@/components/home/LocationHeader';
 import { ServiceGrid } from '@/components/home/ServiceGrid';
-import { OrderProgress, SlaCountdown } from '@/components/order/OrderBits';
+import { SlaCountdown } from '@/components/order/OrderBits';
+import { OrderProgress } from '@/components/order/OrderTimeline';
 import { Button } from '@/components/ui/Button';
 import { ErrorState, SectionTitle, StatusBadge } from '@/components/ui/Common';
 import { PressableScale } from '@/components/ui/PressableScale';
-import { Elevation, Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Fonts, Layout, Motion, Radii, Space, Typography } from '@/constants/designTokens';
 import { visualFor } from '@/constants/services';
 import { useAuth } from '@/context/AuthContext';
 import { useDelivery } from '@/context/DeliveryContext';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 import { isActiveOrder, rupees } from '@/lib/format';
 import { printAgain } from '@/lib/printAgain';
 import { api, cachedServices, type Banner, type Order, type Service } from '@/services/api';
@@ -37,6 +39,8 @@ const STEPS = [
 ];
 
 export default function HomeScreen() {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   const { user, status } = useAuth();
   const { addresses, selected, delivery, blocked, refresh: refreshAddresses } = useDelivery();
   const pin = selected?.pin_code ?? null;
@@ -135,7 +139,7 @@ export default function HomeScreen() {
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={Palette.primary} colors={[Palette.primary]} />}>
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={Palette.primaryInk} colors={[Palette.primaryInk]} />}>
         <GreetingHero name={firstName} intro={!activeOrder && !lastDelivered} />
 
         {selected && blocked && delivery ? (
@@ -193,7 +197,7 @@ export default function HomeScreen() {
               style={styles.againCard}
               scaleTo={0.98}>
               {(() => {
-                const v = visualFor(lastDelivered.service_slug);
+                const v = visualFor(lastDelivered.service_slug, Palette);
                 const Icon = v.icon;
                 return (
                   <View style={[styles.againIcon, { backgroundColor: v.tint }]}>
@@ -212,7 +216,7 @@ export default function HomeScreen() {
                 variant="ghost"
                 size="md"
                 accessibilityLabel={`Reorder ${lastDelivered.service_name} with the same options`}
-                icon={<RotateCcw size={16} color={Palette.primary} strokeWidth={2.4} />}
+                icon={<RotateCcw size={16} color={Palette.primaryInk} strokeWidth={2.4} />}
                 onPress={() => printAgain(lastDelivered)}
               />
             </PressableScale>
@@ -280,7 +284,7 @@ export default function HomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette, Elevation }) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: Palette.canvas },
   flex: { flex: 1 },
   header: { backgroundColor: Palette.canvas, zIndex: 2 },
@@ -335,4 +339,4 @@ const styles = StyleSheet.create({
   howStep: { ...Typography.micro, color: Palette.primaryBright },
   howTitle: { ...Typography.cardTitle, color: Palette.textPrimary, marginTop: Space.xxs },
   howBody: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textMuted, marginTop: Space.xxs },
-});
+}));

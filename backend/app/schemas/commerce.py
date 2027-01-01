@@ -39,6 +39,8 @@ class AppConfigOut(BaseModel):
     support_phone: str | None = None
     support_hours: str | None = None
     max_upload_mb: int
+    # Word uploads need LibreOffice on the server to become a printable PDF.
+    accepts_word: bool = False
     # Where the map opens when the customer's own location isn't available (the shop).
     map_center: dict[str, float] | None = None
 
@@ -71,6 +73,8 @@ class UploadOut(BaseModel):
     size_bytes: int | None
     page_count: int | None
     status: str
+    # Documents only, once uploaded: opens page pictures at /uploads/preview/{token}. Expires.
+    preview_token: str | None = None
 
 
 class PresignResponse(BaseModel):

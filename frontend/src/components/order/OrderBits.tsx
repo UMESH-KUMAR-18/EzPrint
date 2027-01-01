@@ -1,21 +1,15 @@
-import { Check, ChevronRight, Clock } from 'lucide-react-native';
+import { ChevronRight, Clock } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Animated, {
-  FadeInDown,
-  useAnimatedStyle,
-  useSharedValue,
-  withDelay,
-  withSpring,
-} from 'react-native-reanimated';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { StatusBadge } from '@/components/ui/Common';
 import { PressableScale } from '@/components/ui/PressableScale';
-import { Elevation, Fonts, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Fonts, Motion, Radii, Space, Typography } from '@/constants/designTokens';
 import { visualFor } from '@/constants/services';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 import {
   ORDER_STEPS,
-  STEP_LABELS,
   countdown,
   formatDateTime,
   isActiveOrder,
@@ -25,6 +19,8 @@ import type { Order } from '@/services/api';
 
 /** Live 24-hour SLA countdown with tabular digits so they never jitter. */
 export function SlaCountdown({ deadline, compact = false }: { deadline: string; compact?: boolean }) {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -43,7 +39,9 @@ export function SlaCountdown({ deadline, compact = false }: { deadline: string; 
 }
 
 export function OrderCard({ order, index, onPress }: { order: Order; index: number; onPress: () => void }) {
-  const v = visualFor(order.service_slug);
+  const { Palette } = useTheme();
+  const styles = useStyles();
+  const v = visualFor(order.service_slug, Palette);
   const Icon = v.icon;
   const stepIndex = ORDER_STEPS.indexOf(order.status as (typeof ORDER_STEPS)[number]);
   const progress = order.status === 'cancelled' ? 0 : Math.max(0, stepIndex) / (ORDER_STEPS.length - 1);
@@ -90,61 +88,7 @@ export function OrderCard({ order, index, onPress }: { order: Order; index: numb
   );
 }
 
-function Step({ label, done, current, index }: { label: string; done: boolean; current: boolean; index: number }) {
-  const scale = useSharedValue(0.4);
-  useEffect(() => {
-    scale.set(withDelay(index * 90, withSpring(1, Motion.gentleSpring)));
-  }, [index, scale]);
-  const dotStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
-  return (
-    <View style={styles.step}>
-      <Animated.View
-        style={[
-          styles.stepDot,
-          done && styles.stepDone,
-          current && styles.stepCurrent,
-          dotStyle,
-        ]}>
-        {done ? <Check size={12} color={Palette.textInverse} strokeWidth={3.5} /> : null}
-      </Animated.View>
-      <Text style={[styles.stepLabel, (done || current) && styles.stepLabelActive]} numberOfLines={1}>
-        {label}
-      </Text>
-    </View>
-  );
-}
-
-/** Placed → Confirmed → Printing → On the way → Delivered */
-export function OrderProgress({ status }: { status: string }) {
-  const current = ORDER_STEPS.indexOf(status as (typeof ORDER_STEPS)[number]);
-  const width = useSharedValue(0);
-  const ratio = current <= 0 ? 0 : current / (ORDER_STEPS.length - 1);
-  useEffect(() => {
-    width.set(withDelay(200, withSpring(ratio, Motion.gentleSpring)));
-  }, [ratio, width]);
-  const barStyle = useAnimatedStyle(() => ({ width: `${width.get() * 100}%` }));
-
-  return (
-    <View style={styles.progress}>
-      <View style={styles.progressTrack}>
-        <Animated.View style={[styles.progressFill, barStyle]} />
-      </View>
-      <View style={styles.steps}>
-        {ORDER_STEPS.map((step, i) => (
-          <Step
-            key={step}
-            index={i}
-            label={STEP_LABELS[step]}
-            done={i < current || (status === 'delivered' && i === current)}
-            current={i === current && status !== 'delivered'}
-          />
-        ))}
-      </View>
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette, Elevation }) => StyleSheet.create({
   sla: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -176,32 +120,4 @@ const styles = StyleSheet.create({
   payNow: { ...Typography.caption, color: Palette.primaryBright, fontFamily: Fonts.bold },
   track: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, backgroundColor: Palette.surfaceSubtle },
   fill: { height: 3, backgroundColor: Palette.primaryBright, borderTopRightRadius: Radii.pill, borderBottomRightRadius: Radii.pill },
-  progress: { paddingTop: Space.xs },
-  progressTrack: {
-    position: 'absolute',
-    top: Space.xs + 10,
-    left: '10%',
-    right: '10%',
-    height: 3,
-    backgroundColor: Palette.border,
-    borderRadius: Radii.pill,
-    overflow: 'hidden',
-  },
-  progressFill: { height: 3, backgroundColor: Palette.primaryBright },
-  steps: { flexDirection: 'row' },
-  step: { flex: 1, alignItems: 'center', gap: Space.xs + 2 },
-  stepDot: {
-    width: 22,
-    height: 22,
-    borderRadius: Radii.pill,
-    backgroundColor: Palette.surface,
-    borderWidth: 2,
-    borderColor: Palette.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepDone: { backgroundColor: Palette.primaryBright, borderColor: Palette.primaryBright },
-  stepCurrent: { borderColor: Palette.primaryBright, borderWidth: 6 },
-  stepLabel: { ...Typography.micro, color: Palette.textMuted, fontFamily: Fonts.semibold },
-  stepLabelActive: { color: Palette.textPrimary, fontFamily: Fonts.extrabold },
-});
+}));

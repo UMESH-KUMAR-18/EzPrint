@@ -6,19 +6,22 @@ import {
   Figtree_800ExtraBold,
   useFonts,
 } from '@expo-google-fonts/figtree';
-import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavigationThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import * as SystemUI from 'expo-system-ui';
+import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { ReducedMotionConfig, ReduceMotion } from 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { Fonts, Palette } from '@/constants/designTokens';
+import { Fonts, Themes } from '@/constants/designTokens';
 import { AuthProvider } from '@/context/AuthContext';
 import { DeliveryProvider } from '@/context/DeliveryContext';
 import { OrderDraftProvider } from '@/context/OrderDraftContext';
+import { ThemeProvider, useTheme } from '@/context/ThemeContext';
 import { ToastProvider } from '@/context/ToastContext';
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -32,12 +35,39 @@ const FontAssets = {
   [Fonts.extrabold]: Figtree_800ExtraBold,
 };
 
-const theme = {
-  ...DefaultTheme,
-  colors: { ...DefaultTheme.colors, background: Palette.canvas, primary: Palette.primary },
+const navigationThemes = {
+  light: {
+    ...DefaultTheme,
+    colors: { ...DefaultTheme.colors, background: Themes.light.Palette.canvas, primary: Themes.light.Palette.primary },
+  },
+  dark: {
+    ...DarkTheme,
+    colors: {
+      ...DarkTheme.colors,
+      background: Themes.dark.Palette.canvas,
+      card: Themes.dark.Palette.surface,
+      border: Themes.dark.Palette.border,
+      text: Themes.dark.Palette.textPrimary,
+      primary: Themes.dark.Palette.primaryInk,
+    },
+  },
 };
 
 export default function RootLayout() {
+  return (
+    <ThemeProvider>
+      <ThemedApp />
+    </ThemeProvider>
+  );
+}
+
+function ThemedApp() {
+  const { Palette, scheme } = useTheme();
+  // The window behind the app (seen during rotations and keyboard moves) matches the theme too.
+  useEffect(() => {
+    SystemUI.setBackgroundColorAsync(Palette.canvas).catch(() => undefined);
+  }, [Palette]);
+
   // The native splash stays up (preventAutoHideAsync) until fonts are ready — no flash of system font.
   const [fontsLoaded, fontError] = useFonts(FontAssets);
   if (!fontsLoaded && !fontError) return null;
@@ -50,12 +80,12 @@ export default function RootLayout() {
       <ReducedMotionConfig mode={ReduceMotion.System} />
       <KeyboardProvider>
       <SafeAreaProvider>
-        <ThemeProvider value={theme}>
+        <NavigationThemeProvider value={navigationThemes[scheme]}>
           <ToastProvider>
             <AuthProvider>
               <DeliveryProvider>
                 <OrderDraftProvider>
-                  <StatusBar style="dark" />
+                  <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
                   <Stack
                     screenOptions={{
                       headerShown: false,
@@ -78,7 +108,7 @@ export default function RootLayout() {
               </DeliveryProvider>
             </AuthProvider>
           </ToastProvider>
-        </ThemeProvider>
+        </NavigationThemeProvider>
       </SafeAreaProvider>
       </KeyboardProvider>
     </GestureHandlerRootView>

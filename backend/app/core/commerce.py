@@ -27,6 +27,7 @@ from app.core.catalog import (
 )
 from app.core.cashfree import CashfreeConfigError, load_config
 from app.core.config import settings
+from app.core.documents import clear_cached_preview, stored_keys
 from app.core.storage import MEDIA_DIR, delete_object
 from app.models.catalog import Banner, Service
 from app.models.order import Order, Upload
@@ -172,7 +173,9 @@ def purge_delivered_files(db: Session, order: Order) -> int:
     for upload in db.scalars(select(Upload).where(Upload.id.in_(list(ids - in_use)))):
         if upload.status == "deleted":
             continue
-        if delete_object(upload.storage_key):
+        clear_cached_preview(upload.id)
+        keys = stored_keys(upload.storage_key, upload.content_type)
+        if all([delete_object(key) for key in keys]):
             upload.status = "deleted"
             deleted += 1
     return deleted

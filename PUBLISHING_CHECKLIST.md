@@ -116,7 +116,7 @@ The in-app map is free on Android and iPhone, but a published Android build need
 - [ ] Privacy policy covers: email, name, phone, **delivery location (map pin)**, uploaded files and how long you keep them.
 - [ ] Play Console **Data safety** form: location collected for delivery (not shared, not used for ads).
 - [ ] Location permission text in `app.json` (`expo-location` plugin) reads well.
-- [ ] Support contacts set: `SUPPORT_EMAIL`, `SUPPORT_PHONE` (digits with country code), `SUPPORT_HOURS`. They power the Help screen buttons.
+- [ ] Support contacts set: `SUPPORT_EMAIL`, `SUPPORT_PHONE` (digits with country code), `SUPPORT_HOURS`. They power the Help screen: `SUPPORT_PHONE` opens WhatsApp, so it must be a WhatsApp number.
 
 ## 9. Final build
 

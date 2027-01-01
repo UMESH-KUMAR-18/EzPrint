@@ -20,8 +20,9 @@ import { PasswordMeter } from '@/components/auth/PasswordMeter';
 import { Button } from '@/components/ui/Button';
 import { ErrorNote, ScreenHeader } from '@/components/ui/Common';
 import { TextField } from '@/components/ui/TextField';
-import { Elevation, Fonts, Layout, Motion, Palette, Radii, Space, Typography } from '@/constants/designTokens';
+import { Fonts, Layout, Motion, Radii, Space, Typography } from '@/constants/designTokens';
 import { useAuth } from '@/context/AuthContext';
+import { createStyles, useTheme } from '@/context/ThemeContext';
 import { useToast } from '@/context/ToastContext';
 import { haptic } from '@/lib/haptics';
 import { api } from '@/services/api';
@@ -31,6 +32,8 @@ type Step = 'form' | 'code' | 'done';
 type Mode = 'change' | 'reset';
 
 export default function ChangePasswordScreen() {
+  const { Palette } = useTheme();
+  const styles = useStyles();
   const { user, status, signIn } = useAuth();
   const toast = useToast();
   const insets = useSafeAreaInsets();
@@ -324,7 +327,7 @@ export default function ChangePasswordScreen() {
 }
 
 
-const styles = StyleSheet.create({
+const useStyles = createStyles(({ Palette, Elevation }) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: Palette.canvas },
   content: { padding: Layout.screenPadding, width: '100%', maxWidth: 520, alignSelf: 'center' },
   body: { gap: Space.lg, backgroundColor: Palette.surface, borderRadius: Radii.lg, padding: Space.xl, ...Elevation.card },
@@ -343,6 +346,6 @@ const styles = StyleSheet.create({
   mailBadge: { width: 60, height: 60, borderRadius: Radii.pill, backgroundColor: Palette.primarySoft, alignItems: 'center', justifyContent: 'center', marginBottom: Space.xs },
   title: { ...Typography.heroTitle, color: Palette.textPrimary, textAlign: 'center' },
   done: { alignItems: 'center', paddingVertical: Space.xxxl },
-  doneBadge: { width: 84, height: 84, borderRadius: Radii.pill, backgroundColor: Palette.slaSuccess, alignItems: 'center', justifyContent: 'center', marginBottom: Space.sm },
+  doneBadge: { width: 84, height: 84, borderRadius: Radii.pill, backgroundColor: Palette.slaFill, alignItems: 'center', justifyContent: 'center', marginBottom: Space.sm },
   doneBtn: { alignSelf: 'stretch', marginTop: Space.md },
-});
+}));

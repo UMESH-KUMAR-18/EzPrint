@@ -7,6 +7,8 @@ import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 import { StyleSheet } from 'react-native';
 import MapView from 'react-native-maps';
 
+import { useTheme } from '@/context/ThemeContext';
+
 export interface LatLng {
   latitude: number;
   longitude: number;
@@ -33,6 +35,7 @@ export function MapPicker({
   onMoveStart: () => void;
   onSettle: (center: LatLng) => void;
 }) {
+  const { scheme } = useTheme();
   const mapRef = useRef<MapView>(null);
   const moving = useRef(false);
 
@@ -56,6 +59,7 @@ export function MapPicker({
       ref={mapRef}
       style={StyleSheet.absoluteFill}
       initialRegion={{ ...initial, latitudeDelta: DELTA[zoom], longitudeDelta: DELTA[zoom] }}
+      userInterfaceStyle={scheme}
       showsUserLocation
       showsMyLocationButton={false}
       showsCompass={false}
