@@ -33,7 +33,18 @@ from app.models.catalog import Banner, Service
 from app.models.order import Order, Upload
 from app.models.pincode import ServiceablePinCode
 from app.models.user import User
-from app.schemas.commerce import OrderOut, PaymentInfo, QuoteFileIn, QuoteOut, ServiceOut
+from app.schemas.commerce import (
+    CartItemIn,
+    CartItemQuote,
+    CartQuoteOut,
+    OrderItemOut,
+    OrderOut,
+    PaymentInfo,
+    QuoteFileIn,
+    QuoteLine,
+    QuoteOut,
+    ServiceOut,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -139,7 +150,74 @@ def build_quote(
                     preference_labels=describe_preferences(service.slug, clean))
 
 
+def order_title(names: list[str]) -> str:
+    """"Document Printing", or "Document Printing + 2 more" for a cart."""
+    return names[0] if len(names) == 1 else f"{names[0]} + {len(names) - 1} more"
+
+
+def combine_quotes(priced: list[tuple[str, QuoteOut]]) -> QuoteOut:
+    """One bill for a whole cart. Everything travels together, so delivery is charged once.
+
+    Each service has its own delivery rate. The cart pays the highest one that the cart's subtotal
+    doesn't already make free, so it never costs more than ordering the services separately.
+    """
+    if len(priced) == 1:
+        return priced[0][1]
+    quotes = [quote for _, quote in priced]
+    subtotal = sum(quote.subtotal for quote in quotes)
+    # An item that alone earned free delivery shows a fee of 0 and adds nothing here.
+    due = [q for q in quotes
+           if q.delivery_fee and not (q.free_delivery_above and subtotal >= q.free_delivery_above)]
+    fee = max((q.delivery_fee for q in due), default=0)
+    never_free = any(not q.free_delivery_above for q in due)
+    limits = [q.free_delivery_above for q in due or quotes if q.free_delivery_above]
+    return QuoteOut(
+        lines=[QuoteLine(label=name, amount=quote.subtotal) for name, quote in priced],
+        subtotal=subtotal,
+        delivery_fee=fee,
+        delivery_label=quotes[0].delivery_label,
+        free_delivery_above=max(limits) if limits and not never_free else None,
+        total=subtotal + fee,
+        summary=f"{len(priced)} items",
+    )
+
+
+def quote_cart(db: Session, items: list[CartItemIn], user: User | None) -> CartQuoteOut:
+    """Price every item. One that can't be ordered reports why, without hiding the others."""
+    results: list[CartItemQuote] = []
+    priced: list[tuple[str, QuoteOut]] = []
+    for item in items:
+        try:
+            service = get_active_service(db, item.service_slug)
+            files = [QuoteFileIn(upload_id=uid) for uid in item.upload_ids]
+            quote = build_quote(db, service, item.preferences, files, user)
+        except HTTPException as exc:
+            results.append(CartItemQuote(service_slug=item.service_slug, error=str(exc.detail)))
+            continue
+        priced.append((service.name, quote))
+        results.append(CartItemQuote(service_slug=item.service_slug, quote=quote))
+    return CartQuoteOut(items=results, quote=combine_quotes(priced) if priced else None)
+
+
 # ----------------------------------------------------------------------------- orders
+def order_items(order: Order) -> list[OrderItemOut]:
+    """The services in an order, including orders placed before carts existed."""
+    rows = order.items or [{
+        "service_slug": order.service_slug,
+        "service_name": order.service_name,
+        "preferences": order.preferences or {},
+        "files": order.files or [],
+        "notes": order.notes,
+        "summary": (order.quote or {}).get("summary", ""),
+        "subtotal": (order.quote or {}).get("subtotal", order.total_paise),
+    }]
+    return [
+        OrderItemOut(**row, preference_labels=describe_preferences(row["service_slug"],
+                                                                  row["preferences"]))
+        for row in rows
+    ]
+
+
 def new_order_code(db: Session) -> str:
     for _ in range(10):
         code = "EZ" + "".join(secrets.choice(_CODE_ALPHABET) for _ in range(6))
@@ -240,6 +318,7 @@ def can_simulate_payment() -> bool:
 def order_out(order: Order) -> OrderOut:
     out = OrderOut.model_validate(order)
     out.preference_labels = describe_preferences(order.service_slug, order.preferences)
+    out.items = order_items(order)
     if order.payment_status in {"pending", "failed"} and order.status == "awaiting_payment":
         out.payment = payment_info(order)
     elif order.payment_status == "verifying" and order.status == "awaiting_payment":

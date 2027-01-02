@@ -64,6 +64,9 @@ def _add_missing_columns() -> None:
             "latitude": "DOUBLE PRECISION",
             "longitude": "DOUBLE PRECISION",
         },
+        "orders": {
+            "items": "JSON",
+        },
     }
     inspector = inspect(engine)
     tables = set(inspector.get_table_names())

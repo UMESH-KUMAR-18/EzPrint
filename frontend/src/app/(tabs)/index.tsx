@@ -11,6 +11,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useCartBarSpace } from '@/components/cart/CartBits';
 import { AddressPickerSheet } from '@/components/delivery/AddressPickerSheet';
 import { DeliveryAlert } from '@/components/delivery/DeliveryBits';
 import { BannerCarousel } from '@/components/home/BannerCarousel';
@@ -34,13 +35,14 @@ import { api, cachedServices, type Banner, type Order, type Service } from '@/se
 
 const STEPS = [
   { icon: CloudUpload, title: 'Upload your files', text: 'PDFs or photos from Files, WhatsApp or Google Drive.' },
-  { icon: SlidersHorizontal, title: 'Pick how you want it', text: 'Colour, sides, binding and copies. The price updates as you choose.' },
+  { icon: SlidersHorizontal, title: 'Pick how you want it', text: 'Colour, sides, binding and copies. The price updates as you choose. Add more services to the same cart.' },
   { icon: PackageCheck, title: 'Get it at your door', text: 'Printed and delivered within 24 hours, with live order tracking.' },
 ];
 
 export default function HomeScreen() {
   const { Palette } = useTheme();
   const styles = useStyles();
+  const cartBarSpace = useCartBarSpace();
   const { user, status } = useAuth();
   const { addresses, selected, delivery, blocked, refresh: refreshAddresses } = useDelivery();
   const pin = selected?.pin_code ?? null;
@@ -138,7 +140,7 @@ export default function HomeScreen() {
         onScroll={onScroll}
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: Layout.tabBarHeight + Space.section + Space.xl + cartBarSpace }]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={Palette.primaryInk} colors={[Palette.primaryInk]} />}>
         <GreetingHero name={firstName} intro={!activeOrder && !lastDelivered} />
 
@@ -179,7 +181,7 @@ export default function HomeScreen() {
               <View style={styles.activeTop}>
                 <View style={styles.flex}>
                   <Text style={styles.activeLabel}>{activeOrder.status === 'awaiting_payment' ? 'Finish your order' : 'Track your order'}</Text>
-                  <Text style={styles.activeTitle} numberOfLines={1}>
+                  <Text style={styles.activeTitle} numberOfLines={2}>
                     {activeOrder.service_name} · {rupees(activeOrder.total_paise)}
                   </Text>
                 </View>
@@ -212,12 +214,17 @@ export default function HomeScreen() {
                 </Text>
               </View>
               <Button
-                label="Reorder"
+                label={lastDelivered.items.length > 1 ? 'Choose' : 'Reorder'}
                 variant="ghost"
                 size="md"
-                accessibilityLabel={`Reorder ${lastDelivered.service_name} with the same options`}
+                accessibilityLabel={lastDelivered.items.length > 1 ? 'Choose what to print again' : `Reorder ${lastDelivered.service_name} with the same options`}
                 icon={<RotateCcw size={16} color={Palette.primaryInk} strokeWidth={2.4} />}
-                onPress={() => printAgain(lastDelivered)}
+                onPress={() =>
+                  // Several services: the order page lists each one with its own "Print again".
+                  lastDelivered.items.length > 1
+                    ? router.push({ pathname: '/order/[id]', params: { id: String(lastDelivered.id) } })
+                    : printAgain(lastDelivered.items[0], lastDelivered.code)
+                }
               />
             </PressableScale>
           </Animated.View>
@@ -289,7 +296,7 @@ const useStyles = createStyles(({ Palette, Elevation }) => StyleSheet.create({
   flex: { flex: 1 },
   header: { backgroundColor: Palette.canvas, zIndex: 2 },
   divider: { height: 1, backgroundColor: Palette.border },
-  content: { paddingBottom: Layout.tabBarHeight + Space.section + Space.xl, gap: Space.xl },
+  content: { gap: Space.xl },
   pad: { paddingHorizontal: Layout.screenPadding },
   seeAllLink: { flexDirection: 'row', alignItems: 'center', gap: Space.xxs, minHeight: Layout.minTouchTarget, paddingLeft: Space.sm },
   seeAllLinkText: { ...Typography.label, fontFamily: Fonts.bold, color: Palette.primaryBright },

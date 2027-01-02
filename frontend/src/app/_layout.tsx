@@ -19,8 +19,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Fonts, Themes } from '@/constants/designTokens';
 import { AuthProvider } from '@/context/AuthContext';
+import { CartProvider } from '@/context/CartContext';
 import { DeliveryProvider } from '@/context/DeliveryContext';
-import { OrderDraftProvider } from '@/context/OrderDraftContext';
 import { ThemeProvider, useTheme } from '@/context/ThemeContext';
 import { ToastProvider } from '@/context/ToastContext';
 
@@ -84,7 +84,7 @@ function ThemedApp() {
           <ToastProvider>
             <AuthProvider>
               <DeliveryProvider>
-                <OrderDraftProvider>
+                <CartProvider>
                   <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
                   <Stack
                     screenOptions={{
@@ -96,7 +96,7 @@ function ThemedApp() {
                     <Stack.Screen name="auth" options={{ animation: 'fade_from_bottom' }} />
                     <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
                     <Stack.Screen name="service/[slug]" />
-                    <Stack.Screen name="checkout" />
+                    <Stack.Screen name="cart" />
                     <Stack.Screen name="payment/[id]" options={{ gestureEnabled: false }} />
                     <Stack.Screen name="order/[id]" />
                     <Stack.Screen name="addresses" />
@@ -104,7 +104,7 @@ function ThemedApp() {
                     <Stack.Screen name="change-password" />
                     <Stack.Screen name="location-picker" options={{ animation: 'slide_from_bottom' }} />
                   </Stack>
-                </OrderDraftProvider>
+                </CartProvider>
               </DeliveryProvider>
             </AuthProvider>
           </ToastProvider>

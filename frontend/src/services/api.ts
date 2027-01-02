@@ -123,6 +123,27 @@ export interface Quote {
   preference_labels?: string[];
 }
 
+/** One service in a cart, as sent to the server. */
+export interface CartItemInput {
+  service_slug: string;
+  preferences: Record<string, string | number>;
+  upload_ids: string[];
+  notes?: string | null;
+}
+
+export interface CartItemQuote {
+  service_slug: string;
+  quote: Quote | null;
+  /** Why this item can't be ordered as it is (service paused, file deleted…). */
+  error: string | null;
+}
+
+/** Each item in the order it was sent, and one bill with a single delivery fee. */
+export interface CartQuote {
+  items: CartItemQuote[];
+  quote: Quote | null;
+}
+
 export interface UploadRecord {
   id: string;
   kind: string;
@@ -192,13 +213,34 @@ export interface PaymentState {
   checkout: Checkout | null;
 }
 
+/** One service within an order. */
+export interface OrderItem {
+  service_slug: string;
+  service_name: string;
+  preferences: Record<string, string | number>;
+  preference_labels: string[];
+  files: OrderFile[];
+  notes: string | null;
+  summary: string;
+  subtotal: number;
+}
+
+export interface OrderFile {
+  upload_id: string;
+  name: string;
+  page_count: number | null;
+  content_type: string;
+}
+
 export interface Order {
   id: number;
   code: string;
   service_slug: string;
   service_name: string;
   preferences: Record<string, string | number>;
-  files: { upload_id: string; name: string; page_count: number | null; content_type: string }[];
+  files: OrderFile[];
+  /** Every service in the order; always at least one. */
+  items: OrderItem[];
   address: Record<string, string | null>;
   pin_code: string;
   quote: Omit<Quote, 'preferences'>;
@@ -310,13 +352,9 @@ export const api = {
 
   orders: () => request<Order[]>('/orders', { auth: true }),
   order: (id: number) => request<Order>(`/orders/${id}`, { auth: true }),
-  createOrder: (body: {
-    service_slug: string;
-    preferences: Record<string, string | number>;
-    upload_ids: string[];
-    address_id: number;
-    notes?: string | null;
-  }) => request<Order>('/orders', { method: 'POST', body, auth: true }),
+  cartQuote: (items: CartItemInput[]) => request<CartQuote>('/cart/quote', { method: 'POST', body: { items } }),
+  /** Everything in the cart becomes one order with one payment. */
+  createOrder: (body: { items: CartItemInput[]; address_id: number }) => request<Order>('/orders', { method: 'POST', body, auth: true }),
   confirmPayment: (id: number, reference?: string | null) =>
     request<Order>(`/orders/${id}/payment/confirm`, {
       method: 'POST',

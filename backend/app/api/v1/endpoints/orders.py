@@ -12,10 +12,13 @@ from app.core.catalog import DEFINITIONS_BY_SLUG, upload_kinds_for
 from app.core.commerce import (
     build_quote,
     can_simulate_payment,
+    combine_quotes,
     get_active_service,
     mark_paid,
     new_order_code,
+    order_items,
     order_out,
+    order_title,
     payment_info,
     push_status,
     resolve_upload,
@@ -26,10 +29,16 @@ from app.core.db_setting import get_db
 from app.core.deps import get_current_user
 from app.core.payments import close_checkout, lock_order
 from app.core.zones import ORDER_BLOCKED, check_location
-from app.models.catalog import Service
 from app.models.order import Address, Order, Upload
 from app.models.user import User
-from app.schemas.commerce import OrderCreate, OrderOut, PaymentConfirmRequest, QuoteFileIn
+from app.schemas.commerce import (
+    CartItemIn,
+    OrderCreate,
+    OrderOut,
+    PaymentConfirmRequest,
+    QuoteFileIn,
+    QuoteOut,
+)
 
 router = APIRouter(tags=["Orders"])
 
@@ -44,45 +53,35 @@ def _owned_order(db: Session, user: User, order_id: int) -> Order:
 def _place_order(
     db: Session,
     user: User,
-    service: Service,
-    preferences: dict,
-    upload_ids: list[str],
+    items: list[CartItemIn],
     address: dict,
-    notes: str | None,
     history_note: str = "Order placed",
 ) -> Order:
-    """Validate files, price server-side and persist a new order awaiting payment."""
-    definition = DEFINITIONS_BY_SLUG[service.slug]
+    """Validate every item, price server-side and persist one order awaiting one payment."""
     delivery = check_location(db, address.get("latitude"), address.get("longitude"))
     if not delivery.serviceable:
         raise HTTPException(
             status_code=409, detail=ORDER_BLOCKED.get(delivery.reason, delivery.message)
         )
 
-    uploads: list[Upload] = []
-    if definition["upload_kind"] != "none":
-        if len(set(upload_ids)) != len(upload_ids):
-            raise HTTPException(status_code=422, detail="The same file was added twice.")
-        kinds = upload_kinds_for(definition)
-        uploads = [resolve_upload(db, uid, user, kinds) for uid in upload_ids]
-    quote = build_quote(
-        db,
-        service,
-        preferences,
-        [QuoteFileIn(upload_id=u.id) for u in uploads],
-        user,
-    )
-
-    for upload in uploads:  # claim guest uploads for this account
-        upload.user_id = user.id
-
-    order = Order(
-        code=new_order_code(db),
-        user_id=user.id,
-        service_slug=service.slug,
-        service_name=service.name,
-        preferences=quote.preferences,
-        files=[
+    rows: list[dict] = []
+    priced: list[tuple[str, QuoteOut]] = []
+    files: dict[str, dict] = {}  # by upload id: two items may print the same file
+    for item in items:
+        service = get_active_service(db, item.service_slug)
+        definition = DEFINITIONS_BY_SLUG[service.slug]
+        uploads: list[Upload] = []
+        if definition["upload_kind"] != "none":
+            if len(set(item.upload_ids)) != len(item.upload_ids):
+                raise HTTPException(status_code=422, detail="The same file was added twice.")
+            kinds = upload_kinds_for(definition)
+            uploads = [resolve_upload(db, uid, user, kinds) for uid in item.upload_ids]
+        quote = build_quote(
+            db, service, item.preferences, [QuoteFileIn(upload_id=u.id) for u in uploads], user
+        )
+        for upload in uploads:  # claim guest uploads for this account
+            upload.user_id = user.id
+        item_files = [
             {
                 "upload_id": u.id,
                 "name": u.filename,
@@ -91,15 +90,38 @@ def _place_order(
                 "size_bytes": u.size_bytes,
             }
             for u in uploads
-        ],
+        ]
+        files.update({f["upload_id"]: f for f in item_files})
+        priced.append((service.name, quote))
+        rows.append({
+            "service_slug": service.slug,
+            "service_name": service.name,
+            "preferences": quote.preferences,
+            "files": item_files,
+            "notes": (item.notes or "").strip() or None,
+            "summary": quote.summary,
+            "subtotal": quote.subtotal,
+        })
+
+    total = combine_quotes(priced)
+    single = rows[0] if len(rows) == 1 else None
+    order = Order(
+        code=new_order_code(db),
+        user_id=user.id,
+        service_slug=rows[0]["service_slug"],
+        service_name=order_title([name for name, _ in priced])[:80],
+        # Options and instructions belong to each item when there are several.
+        preferences=single["preferences"] if single else {},
+        files=list(files.values()),
+        items=rows,
         address={**address, "zone": delivery.zone_name},
         pin_code=address["pin_code"],
-        quote=quote.model_dump(exclude={"preferences"}),
-        total_paise=quote.total,
+        quote=total.model_dump(exclude={"preferences"}),
+        total_paise=total.total,
         status="awaiting_payment",
         payment_status="pending",
         status_history=[{"status": "awaiting_payment", "at": utc_iso(), "note": history_note}],
-        notes=(notes or "").strip() or None,
+        notes=single["notes"] if single else None,
     )
     db.add(order)
     db.commit()
@@ -129,14 +151,10 @@ def _address_snapshot(address: Address) -> dict:
 def create_order(
     payload: OrderCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> OrderOut:
-    service = get_active_service(db, payload.service_slug)
     address = db.get(Address, payload.address_id)
     if not address or address.user_id != user.id:
         raise HTTPException(status_code=404, detail="Choose a delivery address.")
-    order = _place_order(
-        db, user, service, payload.preferences, payload.upload_ids,
-        _address_snapshot(address), payload.notes,
-    )
+    order = _place_order(db, user, payload.cart(), _address_snapshot(address))
     return order_out(order)
 
 
@@ -150,13 +168,14 @@ def reorder(
     order_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> OrderOut:
     previous = _owned_order(db, user, order_id)
-    service = get_active_service(db, previous.service_slug)
     address = {k: v for k, v in (previous.address or {}).items() if k != "zone"}
-    order = _place_order(
-        db, user, service, dict(previous.preferences or {}),
-        [f["upload_id"] for f in (previous.files or [])],
-        address, previous.notes, history_note=f"Re-ordered from #{previous.code}",
-    )
+    items = [
+        CartItemIn(service_slug=item.service_slug, preferences=item.preferences,
+                   upload_ids=[f["upload_id"] for f in item.files], notes=item.notes)
+        for item in order_items(previous)
+    ]
+    order = _place_order(db, user, items, address,
+                         history_note=f"Re-ordered from #{previous.code}")
     return order_out(order)
 
 

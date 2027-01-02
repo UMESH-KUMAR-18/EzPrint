@@ -70,6 +70,9 @@ class Order(Base):
     service_name: Mapped[str] = mapped_column(String(80), nullable=False)
     preferences: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     files: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
+    # One entry per service in the order (see commerce.order_items). NULL on orders placed before
+    # the cart existed; the columns above describe those, and the first service of newer ones.
+    items: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
     address: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     pin_code: Mapped[str] = mapped_column(String(12), index=True, nullable=False)
     quote: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)

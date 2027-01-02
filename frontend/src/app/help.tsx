@@ -31,6 +31,10 @@ function faqs(maxMb: number, word: boolean) {
       a: 'B&W and colour documents, project & thesis binding, photo prints, ID & passport photos, polaroids, and laminated certificates or ID cards.',
     },
     {
+      q: 'Can I order from several services at once?',
+      a: 'Yes. Add each one to your cart, then place a single order. You pay once, and delivery is charged once for everything.',
+    },
+    {
       q: 'Which files can I upload?',
       a: `${word ? 'PDF or Word files' : 'PDFs'} for documents and binding, JPG, PNG or HEIC for photo services, and either for Print & Laminate. Up to ${maxMb} MB per file. Tap a file after uploading to check every page.`,
     },

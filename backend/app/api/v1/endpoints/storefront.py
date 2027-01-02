@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.catalog import DEFINITIONS_BY_SLUG
-from app.core.commerce import build_quote, get_active_service, service_out
+from app.core.commerce import build_quote, get_active_service, quote_cart, service_out
 from app.core.config import settings
 from app.core.db_setting import get_db
 from app.core.deps import get_optional_user
@@ -14,7 +14,15 @@ from app.core.storage import public_url
 from app.core.zones import get_delivery_settings
 from app.models.catalog import Banner, Service
 from app.models.user import User, utc_now
-from app.schemas.commerce import AppConfigOut, BannerOut, QuoteOut, QuoteRequest, ServiceOut
+from app.schemas.commerce import (
+    AppConfigOut,
+    BannerOut,
+    CartQuoteOut,
+    CartQuoteRequest,
+    QuoteOut,
+    QuoteRequest,
+    ServiceOut,
+)
 
 router = APIRouter(tags=["Storefront"])
 
@@ -103,3 +111,13 @@ def quote(
 ) -> QuoteOut:
     service = get_active_service(db, payload.service_slug)
     return build_quote(db, service, payload.preferences, payload.files, user)
+
+
+@router.post("/cart/quote", response_model=CartQuoteOut,
+             summary="Price a cart of several services, with one delivery fee")
+def cart_quote(
+    payload: CartQuoteRequest,
+    db: Session = Depends(get_db),
+    user: User | None = Depends(get_optional_user),
+) -> CartQuoteOut:
+    return quote_cart(db, payload.items, user)

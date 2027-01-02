@@ -20,6 +20,7 @@ from app.core.commerce import (
     ORDER_STATUSES,
     PAYMENT_STATUSES,
     mark_paid,
+    order_items,
     purge_delivered_files,
     push_status,
     service_out,
@@ -429,6 +430,7 @@ def _payment_rows(db: Session, order: Order) -> list[dict[str, Any]]:
 
 def _admin_order(order: Order, user: User | None) -> dict[str, Any]:
     data = OrderOut.model_validate(order).model_dump()
+    data["items"] = [item.model_dump() for item in order_items(order)]
     data["customer"] = (
         {"id": user.id, "email": user.email, "full_name": user.full_name, "phone": user.phone}
         if user

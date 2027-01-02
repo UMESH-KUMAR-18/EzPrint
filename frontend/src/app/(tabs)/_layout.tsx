@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { CartBar } from '@/components/cart/CartBits';
 import { Fonts, Layout, Motion, Radii, Space, Typography } from '@/constants/designTokens';
 import { createStyles, useTheme } from '@/context/ThemeContext';
 import { haptic } from '@/lib/haptics';
@@ -15,6 +16,9 @@ const TABS: Record<string, { label: string; icon: LucideIcon }> = {
   history: { label: 'Orders', icon: ReceiptText },
   profile: { label: 'Profile', icon: UserRound },
 };
+
+/** Where customers browse; on Orders and Profile the bar would only cover content. */
+const CART_TABS = ['index', 'services'];
 
 function TabItem({ focused, label, icon: Icon, onPress }: { focused: boolean; label: string; icon: LucideIcon; onPress: () => void }) {
   const { Palette } = useTheme();
@@ -60,6 +64,7 @@ function FloatingTabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
 
   return (
     <View style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, Space.md) }]} pointerEvents="box-none">
+      {CART_TABS.includes(state.routes[state.index].name) ? <CartBar /> : null}
       <View style={styles.bar} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width - Space.xs * 2)}>
         {width > 0 ? (
           <Animated.View style={[styles.pill, { width: itemWidth }, pillStyle]}>

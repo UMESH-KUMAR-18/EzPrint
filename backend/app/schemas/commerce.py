@@ -170,13 +170,71 @@ class QuoteOut(BaseModel):
     preference_labels: list[str] = Field(default_factory=list)
 
 
+# ----------------------------------------------------------------------------- cart
+MAX_CART_ITEMS = 10
+
+
+class CartItemIn(BaseModel):
+    """One configured service: its files, options and instructions."""
+
+    service_slug: str
+    preferences: dict[str, Any] = Field(default_factory=dict)
+    upload_ids: list[str] = Field(default_factory=list, max_length=30)
+    notes: str | None = Field(default=None, max_length=500)
+
+
+class CartQuoteRequest(BaseModel):
+    items: list[CartItemIn] = Field(min_length=1, max_length=MAX_CART_ITEMS)
+
+
+class CartItemQuote(BaseModel):
+    service_slug: str
+    quote: QuoteOut | None = None
+    # Why this item can't be ordered as it is (service paused, file deleted…).
+    error: str | None = None
+
+
+class CartQuoteOut(BaseModel):
+    """Each item priced in the order it was sent, and one bill with a single delivery fee."""
+
+    items: list[CartItemQuote]
+    # Covers the items without an error; None when none of them can be ordered.
+    quote: QuoteOut | None
+
+
 # ----------------------------------------------------------------------------- orders
 class OrderCreate(BaseModel):
-    service_slug: str
+    """Send ``items`` for a cart, or the single-service fields (older app versions)."""
+
+    items: list[CartItemIn] | None = Field(default=None, min_length=1, max_length=MAX_CART_ITEMS)
+    service_slug: str | None = None
     preferences: dict[str, Any] = Field(default_factory=dict)
     upload_ids: list[str] = Field(default_factory=list, max_length=30)
     address_id: int
     notes: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def _items_or_service(self) -> "OrderCreate":
+        if (self.items is None) == (self.service_slug is None):
+            raise ValueError("Send either items or service_slug.")
+        return self
+
+    def cart(self) -> list[CartItemIn]:
+        if self.items is not None:
+            return self.items
+        return [CartItemIn(service_slug=self.service_slug or "", preferences=self.preferences,
+                           upload_ids=self.upload_ids, notes=self.notes)]
+
+
+class OrderItemOut(BaseModel):
+    service_slug: str
+    service_name: str
+    preferences: dict[str, Any]
+    preference_labels: list[str]
+    files: list[dict[str, Any]]
+    notes: str | None
+    summary: str
+    subtotal: int
 
 
 class PaymentConfirmRequest(BaseModel):
@@ -216,6 +274,13 @@ class OrderOut(BaseModel):
     created_at: datetime
     payment: PaymentInfo | None = None
     preference_labels: list[str] = Field(default_factory=list)
+    # Every service in the order; always at least one.
+    items: list[OrderItemOut] = Field(default_factory=list)
+
+    @field_validator("items", mode="before")
+    @classmethod
+    def _filled_by_order_out(cls, _: Any) -> list[Any]:
+        return []  # the stored rows need shaping first: see commerce.order_items
 
 
 class CheckoutOut(BaseModel):

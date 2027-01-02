@@ -9,6 +9,7 @@ import {
   IndianRupee,
   Plus,
   RotateCcw,
+  ShoppingCart,
   Truck,
   Upload,
 } from 'lucide-react-native';
@@ -24,7 +25,9 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { AddressPickerSheet } from '@/components/delivery/AddressPickerSheet';
 import { DeliveryAlert } from '@/components/delivery/DeliveryBits';
+import { CartButton } from '@/components/cart/CartBits';
 import { AnimatedPrice } from '@/components/ui/AnimatedPrice';
+import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
 import { Card, CardLabel, ErrorState, ScreenHeader, StickyBar } from '@/components/ui/Common';
 import { PillGroup } from '@/components/ui/PillGroup';
@@ -36,8 +39,8 @@ import { FilePreviewModal } from '@/components/upload/FilePreviewModal';
 import { UploadedFiles } from '@/components/upload/UploadedFiles';
 import { Fonts, Layout, Motion, Radii, Space, Typography } from '@/constants/designTokens';
 import { visualFor } from '@/constants/services';
+import { MAX_CART_ITEMS, useCart, type DraftFile } from '@/context/CartContext';
 import { useDelivery } from '@/context/DeliveryContext';
-import { useOrderDraft, type DraftFile } from '@/context/OrderDraftContext';
 import { createStyles, useTheme } from '@/context/ThemeContext';
 import { useToast } from '@/context/ToastContext';
 import { rupees } from '@/lib/format';
@@ -78,21 +81,26 @@ export default function ServiceScreen() {
   const { Palette } = useTheme();
   const styles = useStyles();
   // `prefs` + `from`: "Print it again" from a delivered order (files are deleted after delivery).
-  const { slug, prefs: presetParam, from } = useLocalSearchParams<{ slug: string; prefs?: string; from?: string }>();
+  // `item`: changing something that is already in the cart.
+  const { slug, prefs: presetParam, from, item: itemId } = useLocalSearchParams<{ slug: string; prefs?: string; from?: string; item?: string }>();
   const toast = useToast();
   const insets = useSafeAreaInsets();
-  const { setDraft } = useOrderDraft();
+  const cart = useCart();
+  const editing = cart.items.find((i) => i.id === itemId);
+  const startingOptions = editing ? JSON.stringify(editing.preferences) : presetParam;
   // Browsing and live pricing always work; only checkout is blocked when we can't deliver.
   const { selected, delivery, blocked } = useDelivery();
   const [addressSheet, setAddressSheet] = useState(false);
   const [service, setService] = useState<Service | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [prefs, setPrefs] = useState<Record<string, string | number>>({});
-  const [files, setFiles] = useState<DraftFile[]>([]);
+  const [files, setFiles] = useState<DraftFile[]>(editing?.files ?? []);
   const [previewKey, setPreviewKey] = useState<string | null>(null);
   // Word files are offered only when the server can convert them to a printable PDF.
   const [acceptsWord, setAcceptsWord] = useState(false);
-  const [notes, setNotes] = useState('');
+  const [notes, setNotes] = useState(editing?.notes ?? '');
+  /** What was just put in the cart, for the "Added" sheet. */
+  const [added, setAdded] = useState<string | null>(null);
   const [rawQuote, setQuote] = useState<Quote | null>(null);
   const [rawQuoteError, setQuoteError] = useState<string | null>(null);
   const [pricedKey, setPricedKey] = useState('');
@@ -105,10 +113,10 @@ export default function ServiceScreen() {
         .then((s) => {
           setService(s);
           setLoadError(null);
-          setPrefs(startingPrefs(s, presetParam));
+          setPrefs(startingPrefs(s, startingOptions));
         })
         .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : 'Could not load this service.')),
-    [slug, presetParam]
+    [slug, startingOptions]
   );
 
   useEffect(() => {
@@ -183,7 +191,8 @@ export default function ServiceScreen() {
       if (picked.length > room) toast.show(`You can add up to ${service.max_files} file${service.max_files === 1 ? '' : 's'}`, 'info');
       const accepted = picked.slice(0, Math.max(0, room));
       const entries: DraftFile[] = accepted.map((p) => ({
-        key: `f${keySeq.current++}`,
+        // Unique across visits too: an edited cart item brings back files from an earlier one.
+        key: `${Date.now().toString(36)}-${keySeq.current++}`,
         ...p,
         progress: 0,
         status: p.size > MAX_MB * 1024 * 1024 ? 'error' : 'uploading',
@@ -262,11 +271,31 @@ export default function ServiceScreen() {
   const retry = (file: DraftFile) => startUpload([{ uri: file.uri, name: file.name, mimeType: file.mimeType, size: file.size }], file.key);
   const replaceFile = (file: DraftFile) => void (isImage(file.mimeType) ? pickImages(false, file.key) : pickDocuments(file.key));
 
-  function proceed() {
+  function saveToCart() {
     if (!service || !quote) return;
-    setDraft({ service, files: doneFiles, preferences: quote.preferences, quote, notes: notes.trim() });
-    router.push('/checkout');
+    const item = { service: { slug: service.slug, name: service.name }, files: doneFiles, preferences: quote.preferences, notes: notes.trim() };
+    if (editing) {
+      cart.update(editing.id, item);
+      toast.show('Cart updated');
+      if (router.canGoBack()) router.back();
+      else router.replace('/cart');
+      return;
+    }
+    if (cart.items.length >= MAX_CART_ITEMS) {
+      toast.show(`Your cart can hold ${MAX_CART_ITEMS} items. Place this order first.`, 'info');
+      return;
+    }
+    cart.add(item);
+    setAdded(`${service.name} · ${quote.summary}`);
+    // A clean start, so the same files can't be added twice by accident.
+    setFiles([]);
+    setNotes('');
+    setPrefs(startingPrefs(service));
   }
+
+  // Delivery is charged once per order, so what's already in the cart counts towards free delivery.
+  const inCart = cart.items.reduce((sum, i) => (i.id === editing?.id ? sum : sum + (cart.priceOf(i.id)?.quote?.subtotal ?? 0)), 0);
+  const toFreeDelivery = quote?.free_delivery_above ? quote.free_delivery_above - quote.subtotal - inCart : 0;
 
   const v = visualFor(String(slug), Palette);
   const HeroIcon = v.icon;
@@ -274,7 +303,7 @@ export default function ServiceScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScreenHeader title={service?.name ?? 'Loading…'} subtitle={service?.tagline} />
+      <ScreenHeader title={service?.name ?? 'Loading…'} subtitle={service?.tagline} right={editing ? undefined : <CartButton />} />
       {loadError ? (
         <View style={styles.content}>
           <ErrorState text="We couldn’t load this service. Check your connection and try again." onRetry={() => void load()} />
@@ -466,11 +495,11 @@ export default function ServiceScreen() {
             />
           </Animated.View>
 
-          {quote && quote.free_delivery_above && quote.delivery_fee > 0 ? (
+          {quote && toFreeDelivery > 0 ? (
             <Animated.View entering={FadeIn} style={styles.freeHint}>
               <Truck size={16} color={Palette.primaryInk} />
               <Text style={styles.freeHintText}>
-                Add <Text style={[styles.strong, Typography.tabularNums]}>{rupees(quote.free_delivery_above - quote.subtotal)}</Text> more for free delivery
+                Add <Text style={[styles.strong, Typography.tabularNums]}>{rupees(toFreeDelivery)}</Text> more for free delivery
               </Text>
             </Animated.View>
           ) : null}
@@ -483,10 +512,10 @@ export default function ServiceScreen() {
           <View style={styles.barPrice}>
             {quote ? (
               <>
-                <AnimatedPrice paise={quote.total} dimmed={quoting} style={styles.barTotal} />
+                <AnimatedPrice paise={quote.subtotal} dimmed={quoting} style={styles.barTotal} />
                 <Text style={styles.barSummary} numberOfLines={1}>
                   {quote.summary}
-                  {quote.delivery_fee === 0 && service.upload_kind !== 'none' ? ' · Free delivery' : ''}
+                  {toFreeDelivery > 0 || (quote.delivery_fee > 0 && !quote.free_delivery_above) ? ' · plus delivery' : ' · free delivery'}
                 </Text>
               </>
             ) : quoting ? (
@@ -504,16 +533,35 @@ export default function ServiceScreen() {
             )}
           </View>
           <Button
-            label={blocked ? 'Can’t deliver here' : uploading ? 'Uploading' : 'Checkout'}
-            onPress={proceed}
+            label={blocked ? 'Can’t deliver here' : uploading ? 'Uploading' : editing ? 'Update cart' : 'Add to cart'}
+            onPress={saveToCart}
             disabled={!canContinue}
-            icon={uploading ? <ActivityIndicator size="small" color={Palette.ctaText} /> : undefined}
-            trailing={!uploading && !blocked ? <ArrowRight size={18} color={Palette.ctaText} strokeWidth={2.6} /> : undefined}
+            icon={uploading ? <ActivityIndicator size="small" color={Palette.ctaText} /> : blocked ? undefined : <ShoppingCart size={18} color={Palette.ctaText} strokeWidth={2.5} />}
             style={styles.barBtn}
           />
         </StickyBar>
       ) : null}
       <FilePreviewModal file={files.find((f) => f.key === previewKey) ?? null} files={files} onClose={() => setPreviewKey(null)} />
+      <BottomSheet visible={added !== null} onClose={() => setAdded(null)} title="Added to your cart" subtitle={added ?? undefined} scrollable={false}>
+        <Text style={styles.addedText}>Need anything else printed? Add another service and pay for everything together. Delivery is charged once.</Text>
+        <Button
+          label="View cart"
+          trailing={<ArrowRight size={18} color={Palette.ctaText} strokeWidth={2.6} />}
+          onPress={() => {
+            setAdded(null);
+            router.replace('/cart');
+          }}
+        />
+        <Button
+          label="Add another service"
+          variant="secondary"
+          icon={<Plus size={18} color={Palette.textPrimary} strokeWidth={2.5} />}
+          onPress={() => {
+            setAdded(null);
+            router.dismissTo('/(tabs)/services');
+          }}
+        />
+      </BottomSheet>
       <AddressPickerSheet visible={addressSheet} onClose={() => setAddressSheet(false)} />
     </SafeAreaView>
   );
@@ -549,6 +597,7 @@ const useStyles = createStyles(({ Palette, Elevation }) => StyleSheet.create({
   pickupIcon: { width: 56, height: 56, borderRadius: Radii.lg, backgroundColor: Palette.surface, alignItems: 'center', justifyContent: 'center' },
   pickupTitle: { ...Typography.cardTitle },
   pickupText: { ...Typography.caption, color: Palette.textSecondary, fontFamily: Fonts.medium, marginTop: Space.xxs },
+  addedText: { ...Typography.body, color: Palette.textSecondary },
   filesCard: { gap: Space.md },
   pagesChip: { ...Typography.caption, color: Palette.primaryInk, backgroundColor: Palette.primarySoft, paddingHorizontal: Space.sm, paddingVertical: Space.xxs, borderRadius: Radii.pill, overflow: 'hidden' },
   addRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Space.sm },

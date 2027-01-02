@@ -19,8 +19,60 @@ import { createStyles, useTheme } from '@/context/ThemeContext';
 import { useToast } from '@/context/ToastContext';
 import { ORDER_STATUS, formatDateTime, isActiveOrder, rupees, type OrderStatus } from '@/lib/format';
 import { printAgain } from '@/lib/printAgain';
-import { api, type Order } from '@/services/api';
+import { api, type Order, type OrderItem } from '@/services/api';
 import { ApiError } from '@/services/auth';
+
+/** One service of the order: its files, options and instructions. */
+function OrderItemCard({ item, order }: { item: OrderItem; order: Order }) {
+  const { Palette } = useTheme();
+  const styles = useStyles();
+  const several = order.items.length > 1;
+  const v = visualFor(item.service_slug, Palette);
+  const Icon = v.icon;
+  return (
+    <Card style={styles.gap}>
+      {several ? (
+        <View style={styles.itemTop}>
+          <View style={[styles.itemIcon, { backgroundColor: v.tint }]}>
+            <Icon size={20} color={v.ink} />
+          </View>
+          <View style={styles.flex}>
+            <Text style={styles.addrTitle}>{item.service_name}</Text>
+            <Text style={[styles.meta, Typography.tabularNums]}>{item.summary}</Text>
+          </View>
+          <Text style={[styles.addrTitle, Typography.tabularNums]}>{rupees(item.subtotal)}</Text>
+        </View>
+      ) : (
+        <CardLabel>{item.files.length === 1 ? 'File' : item.files.length ? 'Files' : 'Your options'}</CardLabel>
+      )}
+      {item.files.map((f) => (
+        <View key={f.upload_id} style={styles.fileRow}>
+          {f.content_type.startsWith('image') ? <ImageIcon size={16} color={Palette.textMuted} /> : <FileText size={16} color={Palette.textMuted} />}
+          <Text style={styles.fileName} numberOfLines={1}>{f.name}</Text>
+          {f.page_count ? <Text style={[styles.meta, Typography.tabularNums]}>{f.page_count} {f.page_count === 1 ? 'page' : 'pages'}</Text> : null}
+        </View>
+      ))}
+      {order.status === 'delivered' && item.files.length ? (
+        <View style={styles.deletedRow}>
+          <ShieldCheck size={14} color={Palette.primaryBright} strokeWidth={2.4} />
+          <Text style={styles.deletedText}>Deleted after delivery to keep them private</Text>
+        </View>
+      ) : null}
+      <ChipList labels={item.preference_labels} />
+      {item.notes ? <Text style={styles.notes}>“{item.notes}”</Text> : null}
+      {several && order.status === 'delivered' ? (
+        <Button
+          label="Print again"
+          variant="ghost"
+          size="md"
+          accessibilityLabel={`Print ${item.service_name} again with the same options`}
+          icon={<RotateCcw size={16} color={Palette.primaryInk} strokeWidth={2.4} />}
+          onPress={() => printAgain(item, order.code)}
+        />
+      ) : null}
+    </Card>
+  );
+}
 
 export default function OrderDetailScreen() {
   const { Palette } = useTheme();
@@ -135,36 +187,11 @@ export default function OrderDetailScreen() {
           </Card>
         </Animated.View>
 
-        {order.files.length ? (
-          <Animated.View entering={FadeInDown.delay(Motion.staggerMs).springify()}>
-            <Card style={styles.gap}>
-              <CardLabel>{order.files.length === 1 ? 'File' : 'Files'}</CardLabel>
-              {order.files.map((f) => (
-                <View key={f.upload_id} style={styles.fileRow}>
-                  {f.content_type.startsWith('image') ? <ImageIcon size={16} color={Palette.textMuted} /> : <FileText size={16} color={Palette.textMuted} />}
-                  <Text style={styles.fileName} numberOfLines={1}>{f.name}</Text>
-                  {f.page_count ? <Text style={[styles.meta, Typography.tabularNums]}>{f.page_count} {f.page_count === 1 ? 'page' : 'pages'}</Text> : null}
-                </View>
-              ))}
-              {order.status === 'delivered' ? (
-                <View style={styles.deletedRow}>
-                  <ShieldCheck size={14} color={Palette.primaryBright} strokeWidth={2.4} />
-                  <Text style={styles.deletedText}>Deleted after delivery to keep them private</Text>
-                </View>
-              ) : null}
-              <ChipList
-                labels={
-                  order.preference_labels ??
-                  Object.entries(order.preferences).map(([k, val]) => {
-                    const name = k.replace(/_/g, ' ');
-                    return `${name.charAt(0).toUpperCase()}${name.slice(1)}: ${String(val)}`;
-                  })
-                }
-              />
-              {order.notes ? <Text style={styles.notes}>“{order.notes}”</Text> : null}
-            </Card>
+        {order.items.map((item, n) => (
+          <Animated.View key={n} entering={FadeInDown.delay(Motion.staggerMs).springify()}>
+            <OrderItemCard item={item} order={order} />
           </Animated.View>
-        ) : null}
+        ))}
 
         <Animated.View entering={FadeInDown.delay(Motion.staggerMs * 2).springify()}>
           <Card style={styles.gap}>
@@ -189,7 +216,8 @@ export default function OrderDetailScreen() {
           />
         </Animated.View>
 
-        {order.status !== 'awaiting_payment' ? (
+        {/* A delivered order with several services offers "Print again" on each one instead. */}
+        {order.status !== 'awaiting_payment' && !(order.status === 'delivered' && order.items.length > 1) ? (
           <Animated.View entering={FadeInDown.delay(Motion.staggerMs * 4).springify()}>
             <Button
               label={reordering ? 'Creating your order…' : 'Order again'}
@@ -200,7 +228,7 @@ export default function OrderDetailScreen() {
               onPress={() => {
                 // Delivered orders' files are deleted for privacy: same options, upload again.
                 if (order.status === 'delivered') {
-                  printAgain(order);
+                  printAgain(order.items[0], order.code);
                   return;
                 }
                 setReordering(true);
@@ -281,6 +309,8 @@ const useStyles = createStyles(({ Palette }) => StyleSheet.create({
   verifying: { flexDirection: 'row', gap: Space.sm, padding: Space.md, borderRadius: Radii.md, backgroundColor: Palette.printingSoft, alignItems: 'flex-start' },
   verifyingText: { ...Typography.caption, color: Palette.textSecondary, flex: 1, fontFamily: Fonts.medium },
   delivered: { ...Typography.body, color: Palette.slaSuccess, fontFamily: Fonts.bold },
+  itemTop: { flexDirection: 'row', alignItems: 'center', gap: Space.md },
+  itemIcon: { width: 40, height: 40, borderRadius: Radii.md, alignItems: 'center', justifyContent: 'center' },
   fileRow: { flexDirection: 'row', alignItems: 'center', gap: Space.sm },
   fileName: { ...Typography.body, color: Palette.textSecondary, flex: 1 },
   meta: { ...Typography.caption, color: Palette.textMuted, fontFamily: Fonts.medium },

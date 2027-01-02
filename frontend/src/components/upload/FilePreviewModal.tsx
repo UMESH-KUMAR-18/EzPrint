@@ -15,7 +15,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { MAX_ZOOM, ZoomableImage } from '@/components/upload/ZoomableImage';
 import { Fonts, Layout, LightPalette, Radii, Space, Typography } from '@/constants/designTokens';
 import { createStyles, useTheme } from '@/context/ThemeContext';
-import type { DraftFile } from '@/context/OrderDraftContext';
+import type { DraftFile } from '@/context/CartContext';
 import { fileDetails, isImage } from '@/lib/files';
 import { previewPageUrl, renewPreview } from '@/services/api';
 

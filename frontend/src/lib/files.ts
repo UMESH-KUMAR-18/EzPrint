@@ -1,4 +1,4 @@
-import type { DraftFile } from '@/context/OrderDraftContext';
+import type { DraftFile } from '@/context/CartContext';
 
 export const PDF_TYPE = 'application/pdf';
 export const WORD_TYPES = ['application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];

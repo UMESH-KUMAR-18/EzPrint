@@ -139,7 +139,8 @@ function entryFor(order: Order, step: string) {
 function describe(order: Order, step: string): string | null {
   const entry = entryFor(order, step);
   if (!entry) return null;
-  return entry.note ? `${formatDateTime(entry.at)} · ${entry.note}` : formatDateTime(entry.at);
+  // "Order placed" under "Order placed" says nothing new.
+  return entry.note && entry.note !== STAGE_TITLES[step] ? `${formatDateTime(entry.at)} · ${entry.note}` : formatDateTime(entry.at);
 }
 
 function stagesOf(order: Order): Stage[] {

@@ -581,6 +581,14 @@
     return Object.entries(prefs || {}).map(([k, v]) => `<dt>${esc(k.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()))}</dt><dd>${esc(v)}</dd>`).join('');
   }
 
+  /** One customer file with its "Open" button. */
+  function fileRow(f) {
+    const image = f.content_type?.startsWith('image');
+    return `<div class="file-row"><span class="ficon ${image ? 'img' : ''}">${image ? 'IMG' : 'PDF'}</span>
+      <div><b title="${esc(f.name)}">${esc(f.name)}</b><span class="tiny muted">${f.page_count ? `${plural(f.page_count, 'page')} · ` : ''}${f.size_bytes ? (f.size_bytes / 1048576).toFixed(1) + ' MB' : ''}</span></div>
+      <button class="btn btn-soft btn-sm" data-file="${esc(f.upload_id)}" aria-label="Open ${esc(f.name)}">${ICONS.download} Open</button></div>`;
+  }
+
   /** The confirmation an order change needs, or null when it is safe to apply straight away. */
   function orderChangeConfirm(o, body) {
     const total = rupees(o.total_paise);
@@ -651,12 +659,9 @@
             <dt>Phone</dt><dd>${phone ? `<a href="tel:${esc(phone)}">${esc(phone)}</a>${copyBtn(phone, 'phone number')}` : '—'}</dd>
             <dt>Deliver to</dt><dd>${esc([a.line1, a.line2, a.landmark, a.city, a.state].filter(Boolean).join(', ') || '—')} <b class="num">${esc(a.pin_code || '')}</b>${a.zone ? ` · ${esc(a.zone)}` : ''}${a.latitude != null ? `<br><a class="btn btn-soft btn-sm map-link" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${a.latitude},${a.longitude}`)}" target="_blank" rel="noopener">${ICONS.pin} Navigate to the pin</a>` : ''}</dd>
           </dl></div>
-          <div><div class="section-title">${esc(o.service_name)}</div><dl class="kv">${prefsList(o.preferences)}</dl>${o.notes ? `<p class="alert alert-info" style="margin:10px 0 0">“${esc(o.notes)}”</p>` : ''}</div>
-          ${o.files.length ? `<div><div class="section-title">Files (${o.files.length})</div><div class="grid" style="gap:8px">${o.files.map((f) => `
-            <div class="file-row"><span class="ficon ${f.content_type?.startsWith('image') ? 'img' : ''}">${f.content_type?.startsWith('image') ? 'IMG' : 'PDF'}</span>
-              <div><b title="${esc(f.name)}">${esc(f.name)}</b><span class="tiny muted">${f.page_count ? `${plural(f.page_count, 'page')} · ` : ''}${f.size_bytes ? (f.size_bytes / 1048576).toFixed(1) + ' MB' : ''}</span></div>
-              <button class="btn btn-soft btn-sm" data-file="${esc(f.upload_id)}" aria-label="Open ${esc(f.name)}">${ICONS.download} Open</button></div>`).join('')}</div>
-            <p class="tiny muted" style="margin:8px 0 0">Links expire after a few minutes and files are deleted once the order is delivered.</p></div>` : ''}
+          ${o.items.map((item, n) => `<div><div class="section-title">${o.items.length > 1 ? `Item ${n + 1} of ${o.items.length}: ` : ''}${esc(item.service_name)}${o.items.length > 1 ? ` · ${esc(item.summary)}` : ''}</div><dl class="kv">${prefsList(item.preferences)}</dl>${item.notes ? `<p class="alert alert-info" style="margin:10px 0 0">“${esc(item.notes)}”</p>` : ''}
+            ${item.files.length ? `<div class="grid" style="gap:8px;margin-top:10px">${item.files.map(fileRow).join('')}</div>` : ''}</div>`).join('')}
+          ${o.files.length ? '<p class="tiny muted" style="margin:0">File links expire after a few minutes and files are deleted once the order is delivered.</p>' : ''}
           <div><div class="section-title">Bill</div><div class="lines">
             ${(o.quote.lines || []).map((l) => `<div><span>${esc(l.label)}</span><span class="num">${rupees(l.amount)}</span></div>`).join('')}
             <div><span>${esc(o.quote.delivery_label || 'Delivery')}</span><span class="num">${o.quote.delivery_fee ? rupees(o.quote.delivery_fee) : 'Free'}</span></div>

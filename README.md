@@ -179,6 +179,7 @@ Built in **React Native**, the customer app provides a streamlined workflow from
 | **PDF Upload & Preview** | File picker, upload progress bar, rendered document viewer | Uploads the PDF directly to cloud object storage via a signed URL and renders a visual preview. |
 | **Print Customization** | Toggle controls for color/B&W, duplex, paper size, copies, binding | Calculates dynamic pricing based on page count and selected print specifications. |
 | **Checkout & Payment** | Delivery address form, pin-code validation banner, UPI pay button | Validates the address pin code against active PostgreSQL zones, blocks unsupported areas, and processes UPI payment. |
+| **Cart** | Any number of services (up to 10), one address, one bill | Prices every item on the server, charges delivery once, and places a single order with a single payment. |
 | **Order Tracking** | Status timeline, 24-hour SLA indicator, support link | Displays real-time order states (`Placed`, `Printing`, `Out for Delivery`, `Delivered`) updated via backend events. |
 
 ---

@@ -427,6 +427,8 @@ export const Layout = {
   maxContentWidth: 800,
   screenPadding: 16,
   tabBarHeight: 64,
+  /** "2 items · View cart" strip above the tab bar. */
+  cartBarHeight: 52,
   bannerAspectRatio: 2,
   /** Home banner coverflow: space each side of the centre banner where its neighbours peek out. */
   bannerPeek: 34,

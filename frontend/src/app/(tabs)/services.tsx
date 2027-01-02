@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useCartBarSpace } from '@/components/cart/CartBits';
 import { TileRows } from '@/components/home/ServiceGrid';
 import { EmptyState, ErrorState } from '@/components/ui/Common';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -43,6 +44,7 @@ function GridSkeleton({ columns }: { columns: number }) {
 export default function ServicesScreen() {
   const { Palette } = useTheme();
   const styles = useStyles();
+  const cartBarSpace = useCartBarSpace();
   const { width } = useWindowDimensions();
   const columns = width >= 600 ? 4 : 3;
   const [services, setServices] = useState<Service[]>(() => cachedServices() ?? []);
@@ -134,7 +136,7 @@ export default function ServicesScreen() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: Layout.tabBarHeight + Space.section + Space.xl + cartBarSpace }]}
         stickyHeaderIndices={[1]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={Palette.primaryInk} colors={[Palette.primaryInk]} />}>
         <View style={styles.header}>
@@ -173,7 +175,7 @@ export default function ServicesScreen() {
 
 const useStyles = createStyles(({ Palette }) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: Palette.canvas },
-  content: { paddingBottom: Layout.tabBarHeight + Space.section + Space.xl },
+  content: { },
   header: { paddingHorizontal: Layout.screenPadding, paddingTop: Space.md },
   title: { ...Typography.heroTitle, color: Palette.textPrimary },
   controls: { backgroundColor: Palette.canvas, paddingTop: Space.lg, paddingBottom: Space.md },

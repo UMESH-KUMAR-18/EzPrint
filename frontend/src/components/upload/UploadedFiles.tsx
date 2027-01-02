@@ -8,7 +8,7 @@ import { PressableScale } from '@/components/ui/PressableScale';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Fonts, Layout, LightPalette, Motion, Radii, Space, Typography } from '@/constants/designTokens';
 import { createStyles, useTheme } from '@/context/ThemeContext';
-import type { DraftFile } from '@/context/OrderDraftContext';
+import type { DraftFile } from '@/context/CartContext';
 import { fileDetails, isImage, typeLabel, WORD_TYPES } from '@/lib/files';
 import { previewPageUrl } from '@/services/api';
 
@@ -23,7 +23,7 @@ function ProgressBar({ progress }: { progress: number }) {
 }
 
 /** The photo itself, or the document's real first page. Never a stand-in picture. */
-export function FileThumb({ file, fit = 'cover' }: { file: DraftFile; fit?: 'cover' | 'contain' }) {
+export function FileThumb({ file, fit = 'cover', tiny = false }: { file: DraftFile; fit?: 'cover' | 'contain'; tiny?: boolean }) {
   const { Palette } = useTheme();
   const styles = useStyles();
   // Remember which picture failed, so a replaced or renewed file gets a fresh try.
@@ -35,7 +35,7 @@ export function FileThumb({ file, fit = 'cover' }: { file: DraftFile; fit?: 'cov
     return (
       <View style={styles.noThumb}>
         <FileWarning size={22} color={Palette.textMuted} strokeWidth={2} />
-        <Text style={styles.noThumbText}>{file.status === 'error' ? typeLabel(file.mimeType) : 'No preview'}</Text>
+        {tiny ? null : <Text style={styles.noThumbText}>{file.status === 'error' ? typeLabel(file.mimeType) : 'No preview'}</Text>}
       </View>
     );
   }

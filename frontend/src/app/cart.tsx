@@ -1,122 +1,129 @@
 import { router, useFocusEffect } from 'expo-router';
-import { ArrowRight, Eye, LogIn, MapPinPlus, PackageOpen, Plus, ShieldCheck } from 'lucide-react-native';
+import { ArrowRight, MapPinPlus, Plus, ShieldCheck, ShoppingCart, Truck } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { CartItemCard } from '@/components/cart/CartItemCard';
 import { AddressPickerSheet } from '@/components/delivery/AddressPickerSheet';
 import { DeliveryAlert, DeliveryPill } from '@/components/delivery/DeliveryBits';
 import { labelIcon } from '@/components/order/AddressFormSheet';
-import { AnimatedPrice } from '@/components/ui/AnimatedPrice';
-import { Button } from '@/components/ui/Button';
 import { BillSummary } from '@/components/order/BillSummary';
-import { Card, CardLabel, ChipList, EmptyState, PulseDot, ScreenHeader, StickyBar } from '@/components/ui/Common';
+import { AnimatedPrice } from '@/components/ui/AnimatedPrice';
+import { BottomSheet } from '@/components/ui/BottomSheet';
+import { Button } from '@/components/ui/Button';
+import { Card, CardLabel, EmptyState, ErrorState, PulseDot, ScreenHeader, StickyBar } from '@/components/ui/Common';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { FilePreviewModal } from '@/components/upload/FilePreviewModal';
-import { FileThumb } from '@/components/upload/UploadedFiles';
 import { Fonts, Layout, Motion, Radii, Space, Typography } from '@/constants/designTokens';
-import { visualFor } from '@/constants/services';
 import { useAuth } from '@/context/AuthContext';
+import { MAX_CART_ITEMS, toOrderItem, useCart, type CartItem } from '@/context/CartContext';
 import { shortAddress, useDelivery } from '@/context/DeliveryContext';
-import { useOrderDraft } from '@/context/OrderDraftContext';
 import { createStyles, useTheme } from '@/context/ThemeContext';
 import { useToast } from '@/context/ToastContext';
-import { fileDetails } from '@/lib/files';
-import { deliveryPromise } from '@/lib/format';
+import { deliveryPromise, rupees } from '@/lib/format';
 import { api } from '@/services/api';
 
-function prefLabel(serviceOptions: { key: string; type: string; choices?: { value: string; label: string }[]; label: string; unit?: string | null }[], key: string, value: string | number) {
-  const option = serviceOptions.find((o) => o.key === key);
-  if (!option) return String(value);
-  if (option.type === 'choice') {
-    const label = option.choices?.find((c) => c.value === String(value))?.label ?? String(value);
-    // Bare numbers (e.g. "2" pages per side) need their option name to make sense.
-    return /^\d+$/.test(label) ? `${label} ${option.label.toLowerCase()}` : label;
-  }
-  return `${value} ${option.label.toLowerCase()}`;
-}
-
-export default function CheckoutScreen() {
+/** The cart and checkout in one: what you're printing, where it goes, one bill, one payment. */
+export default function CartScreen() {
   const { Palette } = useTheme();
   const styles = useStyles();
   const { status } = useAuth();
-  const { draft, setDraft } = useOrderDraft();
+  const { items, quote, priceOf, pricing, priceError, remove, clear, refresh: refreshPrices } = useCart();
   const toast = useToast();
   const insets = useSafeAreaInsets();
   // Same address as the home header; the server re-checks delivery when the order is placed.
   const { addresses, selected, delivery, blocked, refresh } = useDelivery();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [placing, setPlacing] = useState(false);
-  const [previewKey, setPreviewKey] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ itemId: string; fileKey: string } | null>(null);
+  const [removing, setRemoving] = useState<CartItem | null>(null);
+  const [removeOpen, setRemoveOpen] = useState(false);
+  const signedIn = status === 'authed';
 
   useFocusEffect(
     useCallback(() => {
-      if (status === 'authed') refresh().catch(() => undefined);
-    }, [status, refresh])
+      // Rates, paused services and delivery areas may have changed since the cart was filled.
+      refreshPrices();
+      if (signedIn) refresh().catch(() => undefined);
+    }, [signedIn, refresh, refreshPrices])
   );
 
-  if (!draft) {
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
+  const addMore = () => router.dismissTo('/(tabs)/services');
+
+  if (!items.length && !placing) {
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
-        <ScreenHeader title="Checkout" />
-        <EmptyState icon={PackageOpen} title="Nothing to check out" text="Pick a service and upload your files to start an order." actionLabel="Browse services" onAction={() => router.replace('/(tabs)')} />
+        <ScreenHeader title="Your cart" onBack={goBack} />
+        <EmptyState icon={ShoppingCart} title="Your cart is empty" text="Add one service or several, then pay for everything together." actionLabel="Browse services" onAction={addMore} />
       </SafeAreaView>
     );
   }
 
-  const { service, files, quote, preferences, notes } = draft;
-  const v = visualFor(service.slug, Palette);
-  const ServiceIcon = v.icon;
+  const broken = items.some((i) => priceOf(i.id)?.error);
+  const previewItem = items.find((i) => i.id === preview?.itemId);
 
   async function placeOrder() {
-    if (!draft || !selected || blocked) return;
+    if (!selected || blocked) return;
     setPlacing(true);
     try {
-      const order = await api.createOrder({
-        service_slug: draft.service.slug,
-        preferences: draft.preferences,
-        upload_ids: draft.files.map((f) => f.uploadId!).filter(Boolean),
-        address_id: selected.id,
-        notes: draft.notes || null,
-      });
-      setDraft(null);
+      const order = await api.createOrder({ items: items.map(toOrderItem), address_id: selected.id });
       router.replace({ pathname: '/payment/[id]', params: { id: String(order.id) } });
+      // Still "placing", so the empty cart never flashes before the payment screen arrives.
+      clear();
     } catch (e) {
       toast.show(e instanceof Error ? e.message : 'Could not place your order', 'error');
-    } finally {
+      refreshPrices();
       setPlacing(false);
     }
   }
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScreenHeader title="Checkout" subtitle={`${service.name} · ${quote.summary}`} />
-      {status !== 'authed' ? (
-        <EmptyState
-          icon={LogIn}
-          title="Sign in to place your order"
-          text="Your files and price are saved. Sign in so we can deliver to you and keep you posted."
-          actionLabel="Sign in to continue"
-          onAction={() => router.push({ pathname: '/auth', params: { next: 'back' } })}
-        />
-      ) : (
-        <>
+      <ScreenHeader title="Your cart" subtitle={`${items.length} ${items.length === 1 ? 'item' : 'items'}`} onBack={goBack} />
           <ScrollView contentContainerStyle={[styles.content, { paddingBottom: Layout.stickyCheckoutBarHeight + insets.bottom + Space.xxxl }]} showsVerticalScrollIndicator={false}>
             {/* delivery promise: only when it's true for the chosen address */}
-            {selected && !blocked ? (
+            {signedIn && selected && !blocked ? (
               <Animated.View entering={FadeInDown.springify()} style={styles.promise}>
                 <PulseDot />
                 <View style={styles.flex}>
-                  <Text style={styles.promiseLabel}>{service.upload_kind === 'none' ? 'PICKUP & RETURN WITHIN 24 HRS' : '24-HR SLA ACTIVE'}</Text>
+                  <Text style={styles.promiseLabel}>24-HR SLA ACTIVE</Text>
                   <Text style={styles.promiseTitle}>Arrives by {deliveryPromise()}</Text>
                 </View>
               </Animated.View>
             ) : null}
 
+            {/* items */}
+            {items.map((item, i) => (
+              <Animated.View key={item.id} entering={FadeInDown.delay(Math.min(i, 4) * Motion.staggerMs).springify()} exiting={FadeOut.duration(Motion.fastTransitionMs)} layout={LinearTransition.springify()}>
+                <CartItemCard
+                  item={item}
+                  price={priceOf(item.id)}
+                  onPreview={(file) => setPreview({ itemId: item.id, fileKey: file.key })}
+                  onEdit={() => router.push({ pathname: '/service/[slug]', params: { slug: item.service.slug, item: item.id } })}
+                  onRemove={() => {
+                    setRemoving(item);
+                    setRemoveOpen(true);
+                  }}
+                />
+              </Animated.View>
+            ))}
+            {items.length < MAX_CART_ITEMS ? (
+              <PressableScale onPress={addMore} style={styles.addAddr} accessibilityLabel="Add another service">
+                <Plus size={20} color={Palette.primaryInk} strokeWidth={2.5} />
+                <View style={styles.flex}>
+                  <Text style={styles.addAddrTitle}>Add another service</Text>
+                  <Text style={styles.addrText}>Everything arrives together, with one delivery charge.</Text>
+                </View>
+              </PressableScale>
+            ) : null}
+
             {/* address */}
-            <Animated.View entering={FadeInDown.delay(Motion.staggerMs).springify()}>
+            {signedIn ? (
+            <Animated.View entering={FadeInDown.delay(Motion.staggerMs * 2).springify()}>
               <Card style={styles.gap}>
                 <CardLabel
                   right={
@@ -164,7 +171,8 @@ export default function CheckoutScreen() {
                 )}
               </Card>
             </Animated.View>
-            {selected && blocked && delivery ? (
+            ) : null}
+            {signedIn && selected && blocked && delivery ? (
               <DeliveryAlert
                 address={selected}
                 delivery={delivery}
@@ -173,65 +181,61 @@ export default function CheckoutScreen() {
               />
             ) : null}
 
-            {/* summary */}
-            <Animated.View entering={FadeInDown.delay(Motion.staggerMs * 2).springify()}>
-              <Card style={styles.gap}>
-                <CardLabel>Order summary</CardLabel>
-                <View style={styles.serviceRow}>
-                  <View style={[styles.serviceIcon, { backgroundColor: v.tint }]}>
-                    <ServiceIcon size={22} color={v.ink} />
-                  </View>
-                  <View style={styles.flex}>
-                    <Text style={styles.addrTitle}>{service.name}</Text>
-                    <Text style={styles.addrText}>{quote.summary}</Text>
-                  </View>
-                </View>
-                <ChipList labels={quote.preference_labels ?? Object.entries(preferences).map(([k, val]) => prefLabel(service.options as never, k, val))} />
-                {files.map((f) => (
-                  <PressableScale key={f.key} onPress={() => setPreviewKey(f.key)} style={styles.fileRow} scaleTo={0.99} accessibilityLabel={`Preview ${f.name}`}>
-                    <View style={styles.fileThumb}>
-                      <FileThumb file={f} />
-                    </View>
-                    <View style={styles.flex}>
-                      <Text style={styles.fileName} numberOfLines={1}>{f.name}</Text>
-                      <Text style={[styles.fileMeta, Typography.tabularNums]}>{fileDetails(f)}</Text>
-                    </View>
-                    <Eye size={18} color={Palette.primaryInk} strokeWidth={2.2} />
-                  </PressableScale>
-                ))}
-                {notes ? <Text style={styles.notes}>“{notes}”</Text> : null}
-              </Card>
-            </Animated.View>
-
             {/* bill */}
-            <Animated.View entering={FadeInDown.delay(Motion.staggerMs * 3).springify()}>
-              <BillSummary quote={quote} />
-            </Animated.View>
+            {quote ? (
+              <View style={pricing && styles.dimmed}>
+                <BillSummary quote={quote} />
+              </View>
+            ) : priceError ? (
+              <ErrorState text="We couldn’t load your prices. Check your connection and try again." onRetry={refreshPrices} />
+            ) : pricing ? (
+              <Skeleton height={150} radius={Radii.lg} />
+            ) : null}
+            {quote && quote.delivery_fee > 0 && quote.free_delivery_above ? (
+              <View style={styles.secure}>
+                <Truck size={16} color={Palette.primaryInk} />
+                <Text style={[styles.secureText, Typography.tabularNums, { color: Palette.primaryInk }]}>Add {rupees(quote.free_delivery_above - quote.subtotal)} more for free delivery</Text>
+              </View>
+            ) : null}
 
             <View style={styles.secure}>
               <ShieldCheck size={16} color={Palette.textMuted} />
-              <Text style={styles.secureText}>Pay securely with any UPI app on the next step.</Text>
+              <Text style={styles.secureText}>Pay once for everything, with any UPI app.</Text>
             </View>
           </ScrollView>
 
           <StickyBar>
             <View style={styles.flex}>
-              <AnimatedPrice paise={quote.total} style={styles.barTotal} />
-              <Text style={styles.barSub}>Incl. delivery</Text>
+              {quote ? <AnimatedPrice paise={quote.total} dimmed={pricing} style={styles.barTotal} /> : pricing && !priceError ? <Skeleton width={80} height={22} /> : null}
+              <Text style={[styles.barSub, broken && { color: Palette.error }]} numberOfLines={2}>
+                {broken ? 'Fix or remove the marked item' : quote || pricing ? 'Incl. delivery' : ''}
+              </Text>
             </View>
             <Button
-              label="Place order"
-              onPress={() => void placeOrder()}
-              loading={placing}
-              disabled={!selected || blocked}
+              label={signedIn ? 'Place order' : 'Sign in to order'}
+              onPress={() => (signedIn ? void placeOrder() : router.push({ pathname: '/auth', params: { next: 'back' } }))}
+              loading={placing || status === 'loading'}
+              disabled={!quote || pricing || broken || (signedIn && (!selected || blocked))}
               trailing={<ArrowRight size={18} color={Palette.ctaText} strokeWidth={2.6} />}
               style={styles.barBtn}
             />
           </StickyBar>
-        </>
-      )}
 
-      <FilePreviewModal file={files.find((f) => f.key === previewKey) ?? null} files={files} onClose={() => setPreviewKey(null)} />
+      <FilePreviewModal file={previewItem?.files.find((f) => f.key === preview?.fileKey) ?? null} files={previewItem?.files ?? []} onClose={() => setPreview(null)} />
+      <BottomSheet visible={removeOpen} onClose={() => setRemoveOpen(false)} title={`Remove ${removing?.service.name ?? 'this item'}?`} subtitle="Its files and options will be taken out of your cart." scrollable={false}>
+        <View style={styles.confirmRow}>
+          <Button label="Keep it" variant="secondary" style={styles.flex} onPress={() => setRemoveOpen(false)} />
+          <Button
+            label="Remove"
+            variant="danger"
+            style={styles.flex}
+            onPress={() => {
+              if (removing) remove(removing.id);
+              setRemoveOpen(false);
+            }}
+          />
+        </View>
+      </BottomSheet>
       <AddressPickerSheet visible={pickerOpen} onClose={() => setPickerOpen(false)} />
     </SafeAreaView>
   );
@@ -253,15 +257,10 @@ const useStyles = createStyles(({ Palette }) => StyleSheet.create({
   addrText: { ...Typography.caption, color: Palette.textSecondary, fontFamily: Fonts.medium, marginTop: Space.xxs },
   addAddr: { flexDirection: 'row', alignItems: 'center', gap: Space.md, padding: Space.md, borderRadius: Radii.md, borderWidth: 1.5, borderStyle: 'dashed', borderColor: Palette.borderStrong, backgroundColor: Palette.primarySoft },
   addAddrTitle: { ...Typography.cardTitle, color: Palette.primaryInk },
-  serviceRow: { flexDirection: 'row', alignItems: 'center', gap: Space.md },
-  serviceIcon: { width: 44, height: 44, borderRadius: Radii.md, alignItems: 'center', justifyContent: 'center' },
-  fileRow: { flexDirection: 'row', alignItems: 'center', gap: Space.md, minHeight: Layout.minTouchTarget },
-  fileThumb: { width: 40, height: 50, borderRadius: Radii.xs, overflow: 'hidden', borderWidth: 1, borderColor: Palette.border, backgroundColor: Palette.surfaceSubtle },
-  fileName: { ...Typography.label, color: Palette.textPrimary },
-  fileMeta: { ...Typography.caption, fontFamily: Fonts.medium, color: Palette.textMuted },
-  notes: { ...Typography.caption, color: Palette.textSecondary, fontStyle: 'italic', fontFamily: Fonts.medium },
   secure: { flexDirection: 'row', alignItems: 'center', gap: Space.sm, justifyContent: 'center' },
   secureText: { ...Typography.caption, color: Palette.textMuted, fontFamily: Fonts.medium },
+  dimmed: { opacity: 0.5 },
+  confirmRow: { flexDirection: 'row', gap: Space.md },
   barTotal: { color: Palette.textPrimary },
   barSub: { ...Typography.caption, color: Palette.textMuted, fontFamily: Fonts.medium },
   barBtn: { minWidth: 170 },
